@@ -8,6 +8,12 @@ Personal Windows x64 desktop shell for Ky. Start `dist/Kyrona Terminal-win32-x64
 - **F1** shows shortcuts, **Ctrl+Shift+T** opens a shell, **Ctrl+Tab** changes tabs, **Ctrl+Shift+W** asks to close one. Use `exit` for a graceful shell exit; save edits before closing. Font size and layout reset on launch.
 - The footer shows system CPU load, memory use and aggregate local adapter rates, including virtual adapters. Rates may include double counting with VPNs; a dash means unavailable. Stats are local, not performance guarantees.
 
+## Quick actions and Build Your Agent (added 2026-12-20)
+
+- The **Quick actions** bar above the terminal runs common checks with one click: **GPU Status** (read only `nvidia-smi`), **Local Health** (system health plus listeners on `127.0.0.1`), **Git Status**, **Projects**, **Ky Pack** (opens `~/Projects/ky-small-llm`), **Saved Agents**, **Clear**, and **Build Your Agent**. A button types the command into the active Git Bash or PowerShell tab. If no usable shell is open, or the Pi assistant tab is active, it opens a fresh Git Bash tab first.
+- **Build Your Agent** (sidebar under Agents, or the quick action) opens a panel pre-seeded with **Ky**. Pick a model: Ky (`ky-Q4_K_M.gguf`), Qwen3-4B, Gemma 2 2B, or the free fallbacks `gemini-flash-latest` and `openrouter/free`. Edit the system prompt, choose a mode, toggle local tools and Lua plugin preferences, then click **Save Agent**. Each profile is written as clean JSON to `%USERPROFILE%\.kyrona\agents\<name>.json`. Saving never starts a model, a server, or the GPU. Saved profiles can be loaded again from the panel.
+- Model choices live in `agents.cjs`.
+
 ## Build on this PC
 
 Requires current Windows x64, Git for Windows in Program Files, Windows PowerShell, the existing workspaces, and Node 22.12+ with npm. The build uses Electron, xterm.js and node-pty. Run `npm ci`, `npm test`, `npm start` or `npm run package`. Package into a fresh `dist` location with the previous build closed. The test suite spawns real shells, checks local paths and expects `pi` on PATH, but never invokes the assistant or any trading tools. Avoid exposing the Electron debugging interface. No server required.

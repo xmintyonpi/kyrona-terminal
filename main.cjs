@@ -4,6 +4,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {profile,size,shellEnv} = require('./core.cjs');
 const {monitor} = require('./stats.cjs');
+const {defaults, saveAgent, listAgents} = require('./agents.cjs');
 const entry=pathToFileURL(path.join(__dirname,'index.html')).href;
 const tabs=new Map();
 let win, stopMonitor, closing=false;
@@ -47,6 +48,16 @@ ipcMain.on('terminal:action',(event,id,m)=>{
       case 'close': return post(child,{type:'close'});
     }
   } catch {emit(id,{type:'data',data:'\r\nKyrona: Could not complete the terminal action.\r\n'});}
+});
+// Build Your Agent: local JSON profiles only. No model, server or GPU is started here.
+function trusted(event) {
+  return !closing && win && event.sender===win.webContents && event.senderFrame===win.webContents.mainFrame && event.senderFrame.url===entry;
+}
+ipcMain.handle('agents:defaults',event=>trusted(event)?defaults():null);
+ipcMain.handle('agents:list',event=>trusted(event)?listAgents():[]);
+ipcMain.handle('agents:save',(event,profile)=>{
+  if (!trusted(event)) return {ok:false,error:'Not allowed.'};
+  try { return saveAgent(profile); } catch (e) { return {ok:false,error:e.message}; }
 });
 function cleanup() {
   closing=true;

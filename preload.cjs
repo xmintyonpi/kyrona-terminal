@@ -7,5 +7,10 @@ contextBridge.exposeInMainWorld('kyrona',{
   input:(id,data)=>send(id,{type:'input',data}),
   ack:(id,count)=>send(id,{type:'ack',count}),
   close:id=>send(id,{type:'close'}),
-  listen:fn=>{ipcRenderer.on('terminal:event',(_,id,m)=>fn(id,m));}
+  listen:fn=>{ipcRenderer.on('terminal:event',(_,id,m)=>fn(id,m));},
+  agents:{
+    defaults:()=>ipcRenderer.invoke('agents:defaults'),
+    list:()=>ipcRenderer.invoke('agents:list'),
+    save:profile=>ipcRenderer.invoke('agents:save',profile)
+  }
 });

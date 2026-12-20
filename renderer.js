@@ -4,6 +4,9 @@ const api=window.kyrona;
 const names={shell:'Git Bash',powershell:'PowerShell',projects:'Projects',jana:'JANA X402',trading:'Trading',pi:'Pi assistant'};
 const tabs=new Map();
 let active, serial=0, fontSize=15;
+// Resolves once xterm has measured its font, so the first PTY size matches the fitted screen.
+const termReady=document.fonts.load(fontSize+'px "Cascadia Mono"').catch(()=>{});
+let pendingCommand=null;
 const theme={background:'#090b0f',foreground:'#e4e4e8',cursor:'#f1cc90',cursorAccent:'#141419',selectionBackground:'#675234',
   black:'#3d3f48',red:'#fb9386',green:'#9cd6b8',yellow:'#edc685',blue:'#8db9eb',magenta:'#c7a9e6',cyan:'#86d2d1',white:'#edeae4',
   brightBlack:'#93959f',brightRed:'#ffa392',brightGreen:'#b5f6c9',brightYellow:'#ffdfa5',brightBlue:'#aed1ff',brightMagenta:'#dcbff2',brightCyan:'#aff2f2',brightWhite:'#fff'};
@@ -71,14 +74,15 @@ function start(kind){
     if(/[\r\n\x00-\x08\x0b-\x1f\x7f]/.test(data))ask('paste',paste);else paste();
   },true);
   term.attachCustomKeyEventHandler(e=>!(e.ctrlKey && ['v','V'].includes(e.key)));
-  select(t);api.start(id,kind,term.cols,term.rows);
+  select(t);
+  termReady.then(()=>{if(!tabs.has(id)||t.exited)return;fit();api.start(id,kind,term.cols,term.rows);});
   term.onResize(({cols,rows})=>{if(!t.exited)api.resize(id,cols,rows);});
 }
 const historyPoints=[];
 function speed(bytes){return bytes<1024?bytes+' B/s':bytes<1048576?Math.round(bytes/1024)+' KB/s':(bytes/1048576).toFixed(1)+' MB/s';}
 function updateStats({cpu,ram,net}){
-  $('cpu').textContent=cpu===null?'—':cpu+'%';$('ram').textContent=ram+'%';
-  $('network').textContent=net?`↓ ${speed(net[0])}  ↑ ${speed(net[1])}`:'↓ —　↑ —';
+  $('cpu').textContent=cpu===null?'n/a':cpu+'%';$('ram').textContent=ram+'%';
+  $('network').textContent=net?`↓ ${speed(net[0])}  ↑ ${speed(net[1])}`:'↓ n/a　↑ n/a';
   document.querySelector('time').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   historyPoints.push(cpu??0);if(historyPoints.length>32)historyPoints.shift();
   const ctx=document.querySelector('footer canvas').getContext('2d');ctx.clearRect(0,0,128,36);ctx.fillStyle='#deb979';
@@ -88,11 +92,15 @@ api.listen((id,m)=>{
   if(id===0)return updateStats(m);
   const t=tabs.get(id);if(!t)return;
   if(m.type==='data')t.term.write(m.data,()=>api.ack(id,m.data.length));
-  if(m.type==='ready')t.state=names[t.kind]+' · '+m.pid;
+  if(m.type==='ready'){
+    t.state=names[t.kind]+' · '+m.pid;
+    if(pendingCommand && pendingCommand.id===id){api.input(id,pendingCommand.text+'\r');pendingCommand=null;}
+  }
   if(m.type==='exit'){
     t.exited=true;t.state='Exited';t.term.options.disableStdin=true;
     t.term.writeln('\r\n\x1b[90m'+(m.message||`Session ended (${m.code??'unknown'}). Ctrl+Shift+T opens a new tab.`)+'\x1b[0m');
     t.button.append(' · Ended');
+    if(pendingCommand && pendingCommand.id===id)pendingCommand=null;
   }
   status();
 });
@@ -103,6 +111,8 @@ $('guide').onclick=()=>ask('help-dialog',()=>{});
 for(const b of document.querySelectorAll('[data-kind]'))b.onclick=()=>start(b.dataset.kind);
 window.addEventListener('keydown',e=>{
   if(document.querySelector('dialog[open]'))return;
+  // While typing in the Build Your Agent panel, leave keys like Ctrl+Shift+C (copy) to the form.
+  if(!$('agent-panel').hidden && e.target instanceof Element && e.target.closest('#agent-panel'))return;
   const key=e.key.toLowerCase();
   if(key==='f1')$('guide').click();
   else if(!e.ctrlKey || e.altKey)return;

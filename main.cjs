@@ -1,0 +1,79 @@
+const {app, BrowserWindow, ipcMain, dialog, session, Menu} = require('electron');
+const {fork} = require('node:child_process');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {profile,size,shellEnv} = require('./core.cjs');
+const {monitor} = require('./stats.cjs');
+const entry=pathToFileURL(path.join(__dirname,'index.html')).href;
+const tabs=new Map();
+let win, stopMonitor, closing=false;
+function emit(id,message) {
+  if (!closing && win && !win.isDestroyed()) win.webContents.send('terminal:event',id,message);
+}
+function post(child,message) {
+  if (child?.connected) child.send(message,err=>{if (err && child.connected) child.disconnect();});
+}
+function open(id,m) {
+  if (tabs.has(id)) return;
+  if (tabs.size>=12) return emit(id,{type:'exit',message:'Close a tab before starting another (12 max).'});
+  profile(m.kind);
+  const dimensions=size(m.cols,m.rows);
+  const child=fork(path.join(__dirname,'session.cjs'),[],{
+    windowsHide:true,env:{...shellEnv(),ELECTRON_RUN_AS_NODE:'1'},stdio:['ignore','ignore','ignore','ipc'],execArgv:[]
+  });
+  tabs.set(id,child);
+  let reported=false;
+  child.on('message',message=>{
+    if (message.type==='exit') reported=true;
+    emit(id,message);
+  });
+  child.on('error',()=>{reported=true;emit(id,{type:'exit',message:'Failed to start shell worker.'});});
+  child.on('exit',code=>{
+    tabs.delete(id);
+    if (!reported) emit(id,{type:'exit',code});
+  });
+  post(child,{type:'start',kind:m.kind,...dimensions});
+}
+ipcMain.on('terminal:action',(event,id,m)=>{
+  if (closing || event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame || event.senderFrame.url!==entry) return;
+  if (!Number.isSafeInteger(id)||id<1||!m) return;
+  try {
+    const child=tabs.get(id);
+    switch(m.type) {
+      case 'start': return open(id,m);
+      case 'resize': return post(child,{type:'resize',...size(m.cols,m.rows)});
+      case 'input': if (typeof m.data==='string' && m.data.length<=65536) post(child,{type:'input',data:m.data}); break;
+      case 'ack': if (Number.isSafeInteger(m.count) && m.count>0) post(child,{type:'ack',count:m.count}); break;
+      case 'close': return post(child,{type:'close'});
+    }
+  } catch {emit(id,{type:'data',data:'\r\nKyrona: Could not complete the terminal action.\r\n'});}
+});
+function cleanup() {
+  closing=true;
+  stopMonitor?.();stopMonitor=null;
+  for (const child of tabs.values()) post(child,{type:'close'});
+}
+app.setAppUserModelId('Kyrona.Terminal');
+app.whenReady().then(()=>{
+  Menu.setApplicationMenu(null);
+  session.defaultSession.setPermissionRequestHandler((_,__,answer)=>answer(false));
+  session.defaultSession.setPermissionCheckHandler(()=>false);
+  win=new BrowserWindow({width:1170,height:762,minWidth:680,minHeight:430,show:false,
+    title:'Kyrona Terminal',backgroundColor:'#090b0f',icon:path.join(__dirname,'assets','kyrona.ico'),
+    titleBarStyle:'hidden',titleBarOverlay:{color:'#101116',symbolColor:'#dedad2',height:45},
+    webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,
+      contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,devTools:!app.isPackaged}
+  });
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  win.webContents.on('will-navigate',e=>e.preventDefault());
+  win.webContents.on('will-attach-webview',e=>e.preventDefault());
+  win.webContents.on('render-process-gone',()=>{cleanup();win.destroy();});
+  win.once('ready-to-show',()=>{win.show();stopMonitor=monitor(stats=>emit(0,stats));});
+  win.on('close',event=>{
+    if (tabs.size && !closing && dialog.showMessageBoxSync(win,{type:'question',buttons:['Keep open','Close all'],defaultId:0,cancelId:0,
+      title:'Kyrona Terminal',message:'End all open terminal sessions?',detail:'Running commands in these tabs may stop.'})!==1) return event.preventDefault();
+    cleanup();
+  });
+  win.loadURL(entry);
+});
+app.on('window-all-closed',()=>app.quit());

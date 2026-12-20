@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kyrona Terminal</title>
+<link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
+<link rel="stylesheet" href="styles.css">
+<script defer src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+<script defer src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script defer src="renderer.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="shell" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
+  <symbol id="powershell" viewBox="0 0 24 24"><path d="M5 4h17l-3 16H2zM9 8l4 4-6 4m5 0h4"/></symbol>
+  <symbol id="projects" viewBox="0 0 24 24"><path d="M2 19V5h7l2 3h11v11zM2 11h20"/></symbol>
+  <symbol id="jana" viewBox="0 0 24 24"><path d="m12 2 9 10-9 10-9-10zM3 12h18m-9-10 3 10-3 10-3-10z"/></symbol>
+  <symbol id="trading" viewBox="0 0 24 24"><path d="M5 4v4m0 8v4M3 8h4v8H3zM12 2v3m0 7v5m-2-12h4v7h-4zM19 7v4m0 7v4m-2-11h4v7h-4z"/></symbol>
+  <symbol id="pi" viewBox="0 0 24 24"><path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10Z M20 2v4m-2-2h4"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M6 12h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M8 15h8"/></symbol>
+  <symbol id="rail" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+</svg>
+<header><img class="compass" src="assets/compass.svg" alt=""><strong>KYRONA</strong><span>Terminal</span></header>
+<aside>
+  <section><h2>Shells</h2>
+    <button data-kind="shell" title="New Git Bash tab"><svg><use href="#shell"/></svg>Git Bash<kbd>⇧ Ctrl T</kbd></button>
+    <button data-kind="powershell"><svg><use href="#powershell"/></svg>PowerShell</button>
+    <button data-kind="pi" class="ai" title="Launch your existing Pi CLI in Projects"><svg><use href="#pi"/></svg>Pi assistant</button>
+  </section>
+  <section><h2>Workspaces</h2>
+    <button data-kind="projects"><svg><use href="#projects"/></svg>Projects</button>
+    <button data-kind="jana"><svg><use href="#jana"/></svg>JANA X402</button>
+    <button data-kind="trading" title="Open the live-v1 folder only"><svg><use href="#trading"/></svg>Trading</button>
+  </section>
+  <div class="portrait"></div>
+  <button id="guide"><svg><use href="#help"/></svg>Shortcuts<kbd>F1</kbd></button>
+</aside>
+<main>
+  <div class="bar">
+    <button id="toggle" aria-label="Toggle sidebar" title="Toggle sidebar · Ctrl+Shift+B"><svg><use href="#rail"/></svg></button>
+    <div id="tabs" aria-label="Shell tabs"></div>
+    <button id="add" aria-label="New Git Bash" title="New Git Bash · Ctrl+Shift+T"><svg><use href="#plus"/></svg></button>
+    <div class="zoom"><button id="smaller" aria-label="Smaller text">−</button><button id="reset" title="Reset text size">15</button><button id="larger" aria-label="Larger text">+</button></div>
+  </div>
+  <div id="screen"><div id="empty" hidden><img src="assets/compass.svg" alt=""><button data-kind="shell">Open a new terminal</button></div></div>
+</main>
+<footer><span id="state" role="status">Starting…</span><span id="dimensions"></span><span class="meters">CPU <b id="cpu">—</b><canvas width="128" height="36" aria-hidden="true"></canvas> RAM <b id="ram">—</b></span><span id="network" title="Local adapter totals, receive and send per second">↓ —　↑ —</span><time></time></footer>
+<dialog id="help-dialog"><h3>Shortcuts</h3>
+  <dl><dt>New Bash tab</dt><dd>Ctrl Shift T</dd><dt>Close tab</dt><dd>Ctrl Shift W</dd><dt>Next / previous tab</dt><dd>Ctrl (Shift) Tab</dd><dt>Show or hide sidebar</dt><dd>Ctrl Shift B</dd><dt>Copy selection</dt><dd>Ctrl Shift C</dd><dt>Paste</dt><dd>Ctrl V</dd><dt>Text size</dt><dd>Ctrl + / − / 0</dd><dt>Complete a command</dt><dd>Tab</dd><dt>Find in Bash history</dt><dd>Ctrl R</dd></dl>
+  <p>Type <code>kyrona</code> in Git Bash for your shortcuts. JANA and Trading open folders only. Pi uses your configured agent and provider.</p>
+  <form method="dialog"><button>Done</button></form>
+</dialog>
+<dialog id="confirm"><h3>Close this tab?</h3><p>Running commands in this tab may stop.</p><form method="dialog"><button value="cancel" autofocus>Keep open</button><button value="ok">Close tab</button></form></dialog>
+<dialog id="paste"><h3>Paste multiple lines?</h3><p>These lines could run commands. Only paste text you trust.</p><form method="dialog"><button value="cancel" autofocus>Cancel</button><button value="ok">Paste</button></form></dialog>
+</body></html>

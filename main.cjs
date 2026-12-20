@@ -5,6 +5,7 @@ const {pathToFileURL} = require('node:url');
 const {profile,size,shellEnv} = require('./core.cjs');
 const {monitor} = require('./stats.cjs');
 const {defaults, saveAgent, listAgents} = require('./agents.cjs');
+const {mcpStatus, probeRobinhood} = require('./mcp.cjs');
 const entry=pathToFileURL(path.join(__dirname,'index.html')).href;
 const tabs=new Map();
 let win, stopMonitor, closing=false;
@@ -58,6 +59,15 @@ ipcMain.handle('agents:list',event=>trusted(event)?listAgents():[]);
 ipcMain.handle('agents:save',(event,profile)=>{
   if (!trusted(event)) return {ok:false,error:'Not allowed.'};
   try { return saveAgent(profile); } catch (e) { return {ok:false,error:e.message}; }
+});
+// Robinhood MCP panel: read-only status of local MCP configs plus a credential-free reachability check.
+ipcMain.handle('mcp:status', event => {
+  if (!trusted(event)) return null;
+  try { return mcpStatus(); } catch (e) { return {error: e.message}; }
+});
+ipcMain.handle('mcp:probe', async event => {
+  if (!trusted(event)) return null;
+  try { return await probeRobinhood(); } catch (e) { return {ok:false, summary:'Check failed: '+e.message}; }
 });
 function cleanup() {
   closing=true;

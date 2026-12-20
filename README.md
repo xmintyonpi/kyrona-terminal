@@ -14,6 +14,13 @@ Personal Windows x64 desktop shell for Ky. Start `dist/Kyrona Terminal-win32-x64
 - **Build Your Agent** (sidebar under Agents, or the quick action) opens a panel pre-seeded with **Ky**. Pick a model: Ky (`ky-Q4_K_M.gguf`), Qwen3-4B, Gemma 2 2B, or the free fallbacks `gemini-flash-latest` and `openrouter/free`. Edit the system prompt, choose a mode, toggle local tools and Lua plugin preferences, then click **Save Agent**. Each profile is written as clean JSON to `%USERPROFILE%\.kyrona\agents\<name>.json`. Saving never starts a model, a server, or the GPU. Saved profiles can be loaded again from the panel.
 - Model choices live in `agents.cjs`.
 
+## Robinhood MCP (added 2026-12-20)
+
+- The **Robinhood MCP** quick action opens a panel for the Robinhood Trading MCP (robinhood-trading, Streamable HTTP, https://agent.robinhood.com/mcp/trading). It shows the server URL and mode (read first, isolated MCP account), checks which local clients have it wired (Pi, Codex app, Cursor, Claude Code CLI), and keeps the Kyrona registry .kyrona/mcp-servers.json in sync.
+- **Check connection** sends one MCP initialize request with no credentials. A 401 answer means the endpoint is reachable and wants sign-in.
+- **Type Pi sign-in command** types the Pi login command for robinhood-trading into a Git Bash tab without pressing Enter, so the one-time OAuth sign-in only starts when you press Enter yourself.
+- The panel logic lives in mcp.cjs. It never signs in, sends credentials, starts a model, or touches the GPU.
+
 ## Build on this PC
 
 Requires current Windows x64, Git for Windows in Program Files, Windows PowerShell, the existing workspaces, and Node 22.12+ with npm. The build uses Electron, xterm.js and node-pty. Run `npm ci`, `npm test`, `npm start` or `npm run package`. Package into a fresh `dist` location with the previous build closed. The test suite spawns real shells, checks local paths and expects `pi` on PATH, but never invokes the assistant or any trading tools. Avoid exposing the Electron debugging interface. No server required.

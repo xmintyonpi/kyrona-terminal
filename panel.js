@@ -32,7 +32,12 @@ function runQuick(name){
   start('shell');
   pendingCommand={id:serial,text:BASH[name]};
 }
-for(const b of document.querySelectorAll('[data-quick]'))b.onclick=()=>b.dataset.quick==='agent'?openPanel():runQuick(b.dataset.quick);
+for(const b of document.querySelectorAll('[data-quick]'))b.onclick=()=>{
+  const q=b.dataset.quick;
+  if(q==='agent'){closeMcp(false);return openPanel();}
+  if(q==='robinhood'){closePanel(false);return openMcp();}
+  runQuick(q);
+};
 
 // Build Your Agent
 let config=null, saved=[];
@@ -90,7 +95,7 @@ function closePanel(focus=true){
   panel.hidden=true;
   if(focus)focusShell();
 }
-$('agent-open').onclick=()=>panel.hidden?openPanel():closePanel();
+$('agent-open').onclick=()=>{closeMcp(false);panel.hidden?openPanel():closePanel();};
 $('agent-close').onclick=()=>closePanel();
 $('agent-model').onchange=modelNote;
 $('agent-reset').onclick=()=>{if(config){fill(config.profile);$('agent-status').textContent='Reset to Ky defaults (not saved yet)';}};
@@ -114,9 +119,70 @@ $('agent-form').onsubmit=async e=>{
   $('agent-save').disabled=false;
 };
 // Opening another tab or shell returns to the terminal view.
-for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>closePanel(false));
-$('tabs').addEventListener('click',()=>closePanel(false));
+for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>{closePanel(false);closeMcp(false);});
+$('tabs').addEventListener('click',()=>{closePanel(false);closeMcp(false);});
 window.addEventListener('keydown',e=>{
-  if(e.key==='Escape' && !panel.hidden && !document.querySelector('dialog[open]')){closePanel();e.preventDefault();}
+  if(e.key==='Escape' && !document.querySelector('dialog[open]')){
+    if(!panel.hidden){closePanel();e.preventDefault();}
+    else if(!mcpPanel.hidden){closeMcp();e.preventDefault();}
+  }
 },true);
+// Robinhood MCP panel: status of the local MCP wiring, a read-only connection check,
+// and a button that types the Pi sign-in command without running it.
+const mcpPanel=$('mcp-panel');
+function renderMcp(s){
+  $('mcp-name').textContent=s.server.name;
+  $('mcp-url').textContent=s.server.url;
+  $('mcp-mode').textContent=s.server.mode;
+  $('mcp-registry').textContent=(s.registryOk?'Saved in ':'Could not write ')+s.registry;
+  const list=$('mcp-clients');
+  list.replaceChildren();
+  for(const c of s.clients){
+    const li=document.createElement('li');
+    const name=document.createElement('b');name.textContent=c.label;
+    const state=document.createElement('span');state.className='mcpstate'+(c.state==='wired'?' ok':'');state.textContent=c.state;
+    const hint=document.createElement('span');hint.className='mcphint';hint.textContent=c.state==='wired'?c.signIn:'';
+    li.append(name,state,hint);
+    list.append(li);
+  }
+}
+async function refreshMcp(){
+  $('mcp-status').textContent='Checking local MCP configs...';
+  try{
+    const s=await api.mcp.status();
+    if(!s || s.error){$('mcp-status').textContent='Could not read MCP status'+(s&&s.error?': '+s.error:'');return;}
+    renderMcp(s);
+    const wired=s.clients.filter(c=>c.state==='wired').map(c=>c.label);
+    $('mcp-status').textContent=s.server.name+' is wired in: '+(wired.length?wired.join(', '):'no client yet');
+  }catch(err){$('mcp-status').textContent='Could not read MCP status: '+err.message;}
+}
+async function openMcp(){
+  mcpPanel.hidden=false;
+  $('mcp-close').focus();
+  await refreshMcp();
+}
+function closeMcp(focus=true){
+  if(mcpPanel.hidden)return;
+  mcpPanel.hidden=true;
+  if(focus)focusShell();
+}
+$('mcp-close').onclick=()=>closeMcp();
+$('mcp-refresh').onclick=()=>refreshMcp();
+$('mcp-probe').onclick=async()=>{
+  $('mcp-probe').disabled=true;
+  $('mcp-status').textContent='Checking the Robinhood MCP endpoint (no sign-in)...';
+  try{
+    const r=await api.mcp.probe();
+    $('mcp-status').textContent=r?r.summary:'Connection check is unavailable';
+  }catch(err){$('mcp-status').textContent='Connection check failed: '+err.message;}
+  $('mcp-probe').disabled=false;
+};
+$('mcp-login').onclick=()=>{
+  closeMcp(false);
+  const cmd='pi mcp login robinhood-trading';
+  if(bashLike(active)){api.input(active.id,cmd);active.term.focus();return;}
+  if(tabs.size>=12){$('state').textContent='12 tabs maximum';return;}
+  start('shell');
+  pendingCommand={id:serial,text:cmd,enter:false};
+};
 })();

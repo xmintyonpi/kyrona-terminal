@@ -12,5 +12,9 @@ contextBridge.exposeInMainWorld('kyrona',{
     defaults:()=>ipcRenderer.invoke('agents:defaults'),
     list:()=>ipcRenderer.invoke('agents:list'),
     save:profile=>ipcRenderer.invoke('agents:save',profile)
+  },
+  mcp:{
+    status:()=>ipcRenderer.invoke('mcp:status'),
+    probe:()=>ipcRenderer.invoke('mcp:probe')
   }
 });

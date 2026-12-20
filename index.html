@@ -60,6 +60,7 @@
     <button data-quick="agents" title="List saved agent profiles">Saved Agents</button>
     <button data-quick="clear" title="Clear the screen">Clear</button>
     <button data-quick="agent" class="accent" title="Open Build Your Agent">Build Your Agent</button>
+    <button data-quick="robinhood" title="Robinhood Trading MCP: status, connection check and sign-in steps">Robinhood MCP</button>
   </div>
   <div id="screen"><div id="empty" hidden><img src="assets/compass.svg" alt=""><button data-kind="shell">Open a new terminal</button></div></div>
   <section id="agent-panel" hidden aria-label="Build Your Agent">
@@ -83,6 +84,22 @@
         <div class="aactions"><button type="submit" id="agent-save" class="accent">Save Agent</button><button type="button" id="agent-reset">Reset to Ky defaults</button><span id="agent-status" role="status"></span></div>
         <p class="note">Profiles are saved as clean JSON on this PC. Saving never starts a model, a server, or the GPU.</p>
       </form>
+    </div>
+  </section>
+  <section id="mcp-panel" hidden aria-label="Robinhood MCP">
+    <div class="ahead"><img class="compass" src="assets/compass.svg" alt=""><h3>Robinhood MCP</h3><span id="mcp-registry"></span><button id="mcp-close" aria-label="Close Robinhood MCP" title="Back to terminal">Back to terminal</button></div>
+    <div class="abody">
+      <p class="note">Robinhood Trading MCP over Streamable HTTP. Read first. Any trading stays inside the separate Robinhood MCP account, so with $0 in that account nothing can be spent. Kyrona never signs in for you.</p>
+      <dl class="mcpinfo"><dt>Server</dt><dd id="mcp-name"></dd><dt>URL</dt><dd id="mcp-url"></dd><dt>Transport</dt><dd>Streamable HTTP</dd><dt>Mode</dt><dd id="mcp-mode"></dd></dl>
+      <h4 class="mcphead">Local clients</h4>
+      <ul id="mcp-clients" class="mcpclients"></ul>
+      <div class="aactions">
+        <button type="button" id="mcp-refresh" class="accent">Refresh status</button>
+        <button type="button" id="mcp-probe">Check connection</button>
+        <button type="button" id="mcp-login" title="Types the Pi sign-in command into a Git Bash tab without running it">Type Pi sign-in command</button>
+        <span id="mcp-status" role="status"></span>
+      </div>
+      <p class="note">One-time sign-in: click <b>Type Pi sign-in command</b>, press <b>Enter</b> in the Git Bash tab, then approve access on the Robinhood page that opens in your browser. Nothing is signed in until you do that.</p>
     </div>
   </section>
 </main>

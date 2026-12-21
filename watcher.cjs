@@ -76,7 +76,7 @@ function parseIso(v) {
   }
   const t = Date.parse(m[4] === undefined ? v.trim() + 'T00:00:00Z' : v.trim().replace(' ', 'T') + (m[8] ? '' : 'Z'));
   if (!Number.isFinite(t)) return null;
-  return { ms: t, dateOnly: m[4] === undefined };
+  return { ms: t, dateOnly: m[4] === undefined, zoneless: m[4] !== undefined && !m[8] };
 }
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -92,6 +92,33 @@ function detectFormat(p) {
   if (Array.isArray(p.claim_ledger) || Array.isArray(p.claims) || Array.isArray(p.evidence_objects)) return 'skill_pack';
   if (p.claim_id !== undefined) return 'claim_object';
   return 'unknown';
+}
+
+// Turns file bytes into text: UTF-8, UTF-8 with BOM, or UTF-16 with BOM.
+function decodeBytes(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString('utf16le');
+  if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+    const swapped = Buffer.from(buf.subarray(2));
+    if (swapped.length % 2 === 0) swapped.swap16();
+    return swapped.toString('utf16le');
+  }
+  return buf.toString('utf8');
+}
+
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
+// Reads a proposal file chosen by the user and validates it.
+function validateFile(file) {
+  const checkedAt = new Date().toISOString();
+  const bad = (code, message) => ({ verdict: 'FAIL', proposal_gate: 'FAIL', format: 'unknown', evidence_coverage: 0,
+    counts: { claims: 0, material_claims: 0, supported_material_claims: 0, evidence_objects: 0, derived_values: 0, failures: 1, warnings: 0 },
+    failures: [{ code, claim_id: null, message }], warnings: [], checked_at: checkedAt, citation_gate_ok: false, file });
+  let st;
+  try { st = fs.statSync(file); } catch (e) { return bad('FILE_UNREADABLE', 'Could not open ' + file + ': ' + e.message); }
+  if (!st.isFile()) return bad('FILE_UNREADABLE', file + ' is not a file.');
+  if (st.size > MAX_FILE_BYTES) return bad('INPUT_TOO_LARGE', file + ' is larger than 4 MB.');
+  let buf;
+  try { buf = fs.readFileSync(file); } catch (e) { return bad('FILE_UNREADABLE', 'Could not read ' + file + ': ' + e.message); }
+  return Object.assign(validateProposal(decodeBytes(buf)), { file });
 }
 
 function validateProposal(input, opts) {
@@ -116,7 +143,9 @@ function validateProposal(input, opts) {
   };
 
   let p = input;
+  if (Buffer.isBuffer(input)) input = decodeBytes(input);
   if (typeof input === 'string') {
+    if (input.charCodeAt(0) === 0xfeff) input = input.slice(1);
     if (input.length > MAX_INPUT_CHARS) { fail('INPUT_TOO_LARGE', null, 'Input is larger than 1 MB.'); return done('unknown'); }
     if (!input.trim()) { fail('EMPTY_INPUT', null, 'Nothing to validate. Paste a proposal JSON or load a sample.'); return done('unknown'); }
     try { p = JSON.parse(input); }
@@ -245,9 +274,12 @@ function validateProposal(input, opts) {
       if (ev && ev.evidence_type === 'tool_output') warn('MISSING_EFFECTIVE_AT', id, id + ' has no effective_at.');
       else fail('MISSING_EFFECTIVE_AT', id, id + ' has no effective_at, so the period the fact applies to is unknown.');
     }
+    for (const k of ['published_at', 'observed_at', 'effective_at', 'computed_at']) {
+      if (parsed[k] && parsed[k].zoneless) warn('TIMEZONE_MISSING', id, id + ' ' + k + ' has a time but no time zone, so it was read as UTC: ' + owner[k]);
+    }
     if (parsed.period_start && parsed.period_end && parsed.period_end.ms < parsed.period_start.ms) fail('INVERTED_TIMESTAMPS', id, id + ' period_end is before period_start.');
     if (parsed.published_at && parsed.observed_at && parsed.observed_at.ms + DAY_MS <= parsed.published_at.ms) fail('INVERTED_TIMESTAMPS', id, id + ' observed_at is before published_at.');
-    if (parsed.effective_at && parsed.observed_at && parsed.effective_at.ms > parsed.observed_at.ms + DAY_MS) warn('EFFECTIVE_AFTER_OBSERVED', id, id + ' effective_at is after observed_at.');
+    if (parsed.effective_at && parsed.observed_at && parsed.effective_at.ms > parsed.observed_at.ms + DAY_MS) fail('EFFECTIVE_AFTER_OBSERVED', id, id + ' effective_at is after observed_at, so the fact is dated in the future relative to when it was observed.');
     for (const k of ['observed_at', 'computed_at']) if (parsed[k] && parsed[k].ms > now.getTime() + DAY_MS) fail('FUTURE_TIMESTAMP', id, id + ' ' + k + ' is in the future.');
     if (owner.freshness_status !== undefined) {
       if (!FRESHNESS.includes(owner.freshness_status)) fail('BAD_FRESHNESS', id, id + ' freshness_status must be CURRENT, STALE or UNKNOWN.');
@@ -365,6 +397,36 @@ function validateProposal(input, opts) {
       else blocking.add(id);
     }
   });
+  // Circular derived inputs: a derived claim that depends on itself through other claims.
+  const graph = new Map();
+  for (const c of claims) {
+    if (!isObj(c) || !nonEmpty(c.claim_id)) continue;
+    const refs = [];
+    if (Array.isArray(c.inputs)) refs.push(...c.inputs);
+    if (Array.isArray(c.depends_on)) refs.push(...c.depends_on);
+    if (evidence && Array.isArray(c.evidence_ids)) for (const eid of c.evidence_ids) {
+      const e = evById.get(eid);
+      if (e && e.evidence_type === 'derived_number' && Array.isArray(e.inputs)) refs.push(...e.inputs);
+    }
+    graph.set(c.claim_id, refs.filter(r => typeof r === 'string' && claimById.has(r) && r !== c.claim_id));
+  }
+  const state = new Map();
+  const stack = [];
+  const cycles = new Set();
+  const visit = id => {
+    state.set(id, 1); stack.push(id);
+    for (const next of graph.get(id) || []) {
+      if (state.get(next) === 1) { for (const x of stack.slice(stack.indexOf(next))) cycles.add(x); }
+      else if (!state.get(next)) visit(next);
+    }
+    stack.pop(); state.set(id, 2);
+  };
+  for (const id of graph.keys()) if (!state.get(id)) visit(id);
+  for (const id of cycles) fail('DERIVED_CYCLE', id, id + ' is part of a circular derived input chain, so it is not grounded in source evidence.');
+  if (cycles.size) for (const id of cycles) {
+    const i = materialIds.indexOf(id);
+    if (i >= 0 && !blocking.has(id)) { counts.supported_material_claims--; blocking.add(id); }
+  }
   counts.material_claims = materialIds.length;
   if (!materialIds.length) fail('NO_MATERIAL_CLAIMS', null, 'No material claims found, so there is nothing to support a proposal.');
 
@@ -374,13 +436,15 @@ function validateProposal(input, opts) {
   if (isObj(p.citation_gate)) {
     const g = p.citation_gate;
     if (g.gate === 'FAIL') fail('SELF_REPORTED_FAIL', null, 'The EDGAR citation_gate reports FAIL.');
-    if (typeof g.evidence_coverage === 'number' && Math.abs(g.evidence_coverage - computedCoverage) > 0.0001 && g.gate === 'PASS') fail('COVERAGE_MISMATCH', null, 'citation_gate claims coverage ' + g.evidence_coverage + ' but the Watcher computed ' + computedCoverage + '.');
+    if (g.evidence_coverage !== undefined && !(typeof g.evidence_coverage === 'number' && Number.isFinite(g.evidence_coverage))) fail('SCHEMA_BAD_VALUE', null, 'citation_gate.evidence_coverage must be a number.');
+    else if (typeof g.evidence_coverage === 'number' && Math.abs(g.evidence_coverage - computedCoverage) > 0.0001 && g.gate === 'PASS') fail('COVERAGE_MISMATCH', null, 'citation_gate claims coverage ' + g.evidence_coverage + ' but the Watcher computed ' + computedCoverage + '.');
   }
   if (isObj(p.proposal_gate)) {
     const g = p.proposal_gate;
     if (g.status === 'FAIL') fail('SELF_REPORTED_FAIL', null, 'The proposal_gate field reports FAIL.');
     else if (g.status !== undefined && g.status !== 'PASS') fail('SCHEMA_BAD_VALUE', null, 'proposal_gate.status must be PASS or FAIL.');
-    if (g.status === 'PASS' && typeof g.evidence_coverage === 'number' && g.evidence_coverage < 1) fail('COVERAGE_MISMATCH', null, 'proposal_gate says PASS but reports coverage ' + g.evidence_coverage + '.');
+    if (g.evidence_coverage !== undefined && !(typeof g.evidence_coverage === 'number' && Number.isFinite(g.evidence_coverage) && g.evidence_coverage >= 0 && g.evidence_coverage <= 1)) fail('SCHEMA_BAD_VALUE', null, 'proposal_gate.evidence_coverage must be a number from 0 to 1.');
+    else if (g.status === 'PASS' && typeof g.evidence_coverage === 'number' && g.evidence_coverage < 1) fail('COVERAGE_MISMATCH', null, 'proposal_gate says PASS but reports coverage ' + g.evidence_coverage + '.');
     if (Array.isArray(g.blocking_claim_ids) && g.blocking_claim_ids.length && g.status === 'PASS') fail('COVERAGE_MISMATCH', null, 'proposal_gate says PASS but lists blocking claims.');
     if (Array.isArray(g.material_claim_ids)) {
       const listed = new Set(g.material_claim_ids);
@@ -465,4 +529,4 @@ function samples() {
   };
 }
 
-module.exports = { SCOUT_SKILLS, skillPackStatus, validateProposal, parseIso, detectFormat, samplePassProposal, sampleFailProposal, sampleScoutProposal, samples };
+module.exports = { decodeBytes, validateFile, SCOUT_SKILLS, skillPackStatus, validateProposal, parseIso, detectFormat, samplePassProposal, sampleFailProposal, sampleScoutProposal, samples };

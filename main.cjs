@@ -6,7 +6,7 @@ const {profile,size,shellEnv} = require('./core.cjs');
 const {monitor} = require('./stats.cjs');
 const {defaults, saveAgent, listAgents} = require('./agents.cjs');
 const {mcpStatus, probeRobinhood} = require('./mcp.cjs');
-const {skillPackStatus, validateProposal, samples: watcherSamples} = require('./watcher.cjs');
+const {skillPackStatus, validateProposal, validateFile, samples: watcherSamples} = require('./watcher.cjs');
 const entry=pathToFileURL(path.join(__dirname,'index.html')).href;
 const tabs=new Map();
 let win, stopMonitor, closing=false;
@@ -78,6 +78,15 @@ ipcMain.handle('watcher:status', event => {
 ipcMain.handle('watcher:validate', (event, text) => {
   if (!trusted(event)) return null;
   try { return validateProposal(typeof text === 'string' ? text : ''); } catch (e) { return {verdict:'FAIL', evidence_coverage:0, failures:[{code:'VALIDATOR_ERROR', claim_id:null, message:e.message}], warnings:[]}; }
+});
+ipcMain.handle('watcher:open', async event => {
+  if (!trusted(event)) return null;
+  try {
+    const r = await dialog.showOpenDialog(win, {title: 'Open a proposal JSON file', properties: ['openFile'],
+      filters: [{name: 'JSON files', extensions: ['json']}, {name: 'All files', extensions: ['*']}]});
+    if (r.canceled || !r.filePaths.length) return {canceled: true};
+    return validateFile(r.filePaths[0]);
+  } catch (e) { return {verdict: 'FAIL', evidence_coverage: 0, failures: [{code: 'FILE_UNREADABLE', claim_id: null, message: e.message}], warnings: []}; }
 });
 ipcMain.handle('watcher:samples', event => trusted(event) ? watcherSamples() : null);
 function cleanup() {

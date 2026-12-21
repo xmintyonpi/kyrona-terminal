@@ -32,10 +32,29 @@ function agentsDir(home = os.homedir()) { return path.join(home, '.kyrona', 'age
 function slug(name) {
   return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 }
-function defaults() {
+function findModelFile(file, home = os.homedir()) {
+  const roots = [path.join(home, 'Projects', 'ky-small-llm'), path.join(home, 'models'), path.join(home, '.kyrona', 'models'),
+    path.join(home, '.lmstudio', 'models'), path.join(home, '.cache', 'lm-studio', 'models'), path.join(home, 'Projects')];
+  const want = file.toLowerCase();
+  const walk = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, {withFileTypes: true}); } catch { return null; }
+    for (const e of entries) if (e.isFile() && e.name.toLowerCase() === want) return path.join(dir, e.name);
+    if (depth <= 0) return null;
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name === 'node_modules' || e.name.startsWith('.')) continue;
+      const hit = walk(path.join(dir, e.name), depth - 1);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  for (const root of roots) { const hit = walk(root, 3); if (hit) return hit; }
+  return null;
+}
+function defaults(home = os.homedir()) {
   return {
-    dir: agentsDir(),
-    models: MODELS, tools: TOOLS, plugins: PLUGINS, modes: MODES,
+    dir: agentsDir(home),
+    models: MODELS.map(m => m.kind === 'local' ? {...m, fileFound: !!findModelFile(m.file, home)} : m), tools: TOOLS, plugins: PLUGINS, modes: MODES,
     profile: {
       name: 'Ky', model: 'ky-local', mode: 'reason_broadly', systemPrompt: KY_PROMPT,
       tools: {shell:true, files:true, git:true, gpuStatus:true, health:true, web:false},
@@ -96,4 +115,4 @@ function listAgents(home = os.homedir()) {
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
-module.exports = {MODELS, TOOLS, PLUGINS, KY_PROMPT, agentsDir, slug, defaults, validate, saveAgent, listAgents};
+module.exports = {findModelFile, MODELS, TOOLS, PLUGINS, KY_PROMPT, agentsDir, slug, defaults, validate, saveAgent, listAgents};

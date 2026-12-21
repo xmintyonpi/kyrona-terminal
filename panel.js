@@ -6,7 +6,7 @@ const bashLike=t=>t && !t.exited && t.kind!=='powershell' && t.kind!=='pi';
 const BASH={
   gpu:'nvidia-smi',
   health:'health; echo; echo "Local listeners on 127.0.0.1:"; netstat -an | grep "127.0.0.1" | grep -i "listen" | head -n 25',
-  git:'git status --short --branch',
+  git:'git status --short --branch 2>/dev/null || git -C ~/Projects/kyrona-terminal status --short --branch',
   projects:'projects',
   ky:'cd ~/Projects/ky-small-llm && ls -la',
   agents:'ls -la ~/.kyrona/agents 2>/dev/null || echo "No saved agents yet. Click Build Your Agent to make one."',
@@ -15,18 +15,22 @@ const BASH={
 const POWERSHELL={
   gpu:'nvidia-smi',
   health:'Get-CimInstance Win32_OperatingSystem | Select-Object LastBootUpTime,@{n="Free RAM (GB)";e={[math]::Round($_.FreePhysicalMemory/1MB,1)}}; Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object LocalAddress -eq "127.0.0.1" | Sort-Object LocalPort | Format-Table LocalAddress,LocalPort,OwningProcess',
-  git:'git status --short --branch',
+  git:'git status --short --branch 2>$null; if ($LASTEXITCODE -ne 0) { git -C \"$HOME\\Projects\\kyrona-terminal\" status --short --branch }',
   projects:'Set-Location "$HOME\\Projects"',
   ky:'Set-Location "$HOME\\Projects\\ky-small-llm"; Get-ChildItem',
   agents:'if (Test-Path "$HOME\\.kyrona\\agents") { Get-ChildItem "$HOME\\.kyrona\\agents" } else { "No saved agents yet. Click Build Your Agent to make one." }',
   clear:'Clear-Host'
 };
+// Clear any half typed line first (for example the Robinhood sign-in command, which is typed without Enter)
+// so the quick action does not get glued onto it.
 function runQuick(name){
   closePanel(false);
+  closeMcp(false);
+  closeWatcher(false);
   if(active && !active.exited && active.kind==='powershell'){
-    api.input(active.id,POWERSHELL[name]+'\r');active.term.focus();return;
+    api.input(active.id,'\x1b'+POWERSHELL[name]+'\r');active.term.focus();return;
   }
-  if(bashLike(active)){api.input(active.id,BASH[name]+'\r');active.term.focus();return;}
+  if(bashLike(active)){api.input(active.id,'\x15'+BASH[name]+'\r');active.term.focus();return;}
   // No usable shell (none open, exited, or the Pi assistant tab): open a fresh Git Bash and run it there.
   if(tabs.size>=12){$('state').textContent='12 tabs maximum';return;}
   start('shell');
@@ -58,7 +62,8 @@ function readChecks(box,prefix){
 function modelNote(){
   const m=config?.models.find(x=>x.id===$('agent-model').value);
   $('agent-model-note').textContent=!m?'':m.kind==='local'
-    ?'Local model file: '+m.file+' at '+m.endpoint+'. The GPU stays off until you approve starting it.'
+    ?(m.fileFound?'Local model file: '+m.file+' at '+m.endpoint+'. The GPU stays off until you approve starting it.'
+      :'Local model file '+m.file+' was not found on this PC, so this profile cannot run locally yet. Pick a free cloud fallback to use it now.')
     :'Free cloud fallback through '+m.provider+'. Uses the key already set up in Pi.';
 }
 function fill(p){
@@ -275,6 +280,20 @@ $('watcher-refresh').onclick=()=>refreshWatcher();
 $('watcher-load-pass').onclick=()=>loadWatcherSample('pass');
 $('watcher-load-fail').onclick=()=>loadWatcherSample('fail');
 $('watcher-load-scout').onclick=()=>loadWatcherSample('scout');
+$('watcher-open').onclick=async()=>{
+  $('watcher-open').disabled=true;
+  $('watcher-status').textContent='Choose a proposal JSON file...';
+  try{
+    const r=await api.watcher.open();
+    if(!r){$('watcher-status').textContent='Opening files is unavailable';}
+    else if(r.canceled){$('watcher-status').textContent='No file chosen';}
+    else{
+      renderVerdict(r);
+      $('watcher-status').textContent=(r.file?'Checked '+r.file+'. ':'')+'Verdict: '+r.verdict;
+    }
+  }catch(err){$('watcher-status').textContent='Could not open file: '+err.message;}
+  $('watcher-open').disabled=false;
+};
 $('watcher-clear').onclick=()=>{$('watcher-input').value='';$('watcher-result').hidden=true;$('watcher-status').textContent='Cleared';$('watcher-input').focus();};
 $('watcher-validate').onclick=async()=>{
   $('watcher-validate').disabled=true;

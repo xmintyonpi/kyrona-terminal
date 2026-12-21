@@ -219,3 +219,87 @@ test('Watcher Gate panel is present and new files keep the dash rules',()=>{
   const src=fs.readFileSync(path.join(root,'watcher.cjs'),'utf8');
   assert.ok(!/require\(['"](?:node:)?(?:https?|net|dgram)['"]\)|fetch\(/.test(src),'watcher.cjs must not use the network');
 });
+
+test('circular derived inputs fail instead of passing', () => {
+  const p = clone(w.samplePassProposal());
+  p.claim_ledger[2].inputs = ['CLM-004'];
+  p.claim_ledger.push({ claim_id: 'CLM-004', claim: 'Other derived value.', material: true, status: 'SUPPORTED', evidence_type: 'derived_number',
+    inputs: ['CLM-003'], formula: 'CLM-003', unit: '%', computed_at: '2026-12-20T17:44:00-08:00' });
+  const r = w.validateProposal(p, NOW);
+  assert.equal(r.verdict, 'FAIL');
+  assert.ok(codes(r).includes('DERIVED_CYCLE'));
+  assert.ok(r.evidence_coverage < 1);
+});
+test('effective_at after observed_at fails', () => {
+  const p = clone(w.samplePassProposal());
+  p.claim_ledger[0].effective_at = '2027-06-30';
+  const r = w.validateProposal(p, NOW);
+  assert.equal(r.verdict, 'FAIL');
+  assert.ok(codes(r).includes('EFFECTIVE_AFTER_OBSERVED'));
+});
+test('non numeric self reported coverage fails', () => {
+  const p = clone(w.sampleScoutProposal());
+  p.proposal_gate.evidence_coverage = 'NaN';
+  const r = w.validateProposal(p, NOW);
+  assert.equal(r.verdict, 'FAIL');
+  assert.ok(codes(r).includes('SCHEMA_BAD_VALUE'));
+});
+test('time without a time zone is accepted with a warning', () => {
+  const p = clone(w.samplePassProposal());
+  p.claim_ledger[0].observed_at = '2026-12-20 10:00:00';
+  const r = w.validateProposal(p, NOW);
+  assert.equal(r.verdict, 'PASS', JSON.stringify(r.failures));
+  assert.ok(r.warnings.some(x => x.code === 'TIMEZONE_MISSING'));
+});
+test('UTF-16 and BOM files from PowerShell redirection validate', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kyrona-watcher-file-'));
+  try {
+    const text = JSON.stringify(w.samplePassProposal(), null, 2).replace(/\n/g, '\r\n');
+    const utf16 = path.join(dir, 'utf16.json');
+    fs.writeFileSync(utf16, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+    const r16 = w.validateFile(utf16);
+    assert.equal(r16.verdict, 'PASS', JSON.stringify(r16.failures));
+    assert.equal(r16.file, utf16);
+    const bom = path.join(dir, 'bom.json');
+    fs.writeFileSync(bom, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')]));
+    assert.equal(w.validateFile(bom).verdict, 'PASS');
+    assert.equal(w.validateProposal('\ufeff' + text, NOW).verdict, 'PASS');
+    const missing = w.validateFile(path.join(dir, 'missing.json'));
+    assert.equal(missing.verdict, 'FAIL');
+    assert.equal(missing.failures[0].code, 'FILE_UNREADABLE');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test('edge inputs fail cleanly without throwing', () => {
+  for (const s of ['', '   ', 'null', '[]', '"hello"', '123', 'true', '{}', '{"claims":"bad"}', '{"claim_ledger":{}}', '{"bundles":{}}', '{"bundles":{"NVDA":null}}']) {
+    const r = w.validateProposal(s, NOW);
+    assert.equal(r.verdict, 'FAIL', s);
+  }
+  const p = clone(w.samplePassProposal());
+  p.claim_ledger[0].source = null;
+  assert.ok(codes(w.validateProposal(p, NOW)).includes('MISSING_SOURCE'));
+  const s = w.skillPackStatus({ skillsDir: path.join(os.tmpdir(), 'kyrona-missing-' + Date.now()), scoutDir: path.join(os.tmpdir(), 'kyrona-missing-scout') });
+  assert.equal(s.allInstalled, false);
+  assert.equal(s.indexOk, false);
+});
+test('quick actions clear a half typed line, close panels, and Git Status falls back to the project repo', () => {
+  const root = path.join(__dirname, '..');
+  const panel = fs.readFileSync(path.join(root, 'panel.js'), 'utf8');
+  assert.ok(panel.includes("'\\x15'+BASH[name]"));
+  assert.ok(panel.includes('git -C ~/Projects/kyrona-terminal status --short --branch'));
+  assert.ok(panel.includes('git -C \\"$HOME\\\\Projects\\\\kyrona-terminal\\" status --short --branch'));
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="watcher-open"'));
+  assert.ok(fs.readFileSync(path.join(root, 'preload.cjs'), 'utf8').includes('watcher:open'));
+});
+test('Build Your Agent reports local model files that are not on this PC', () => {
+  const { defaults, findModelFile } = require('../agents.cjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kyrona-agents-'));
+  try {
+    const d = defaults(home);
+    for (const m of d.models.filter(m => m.kind === 'local')) assert.equal(m.fileFound, false);
+    fs.mkdirSync(path.join(home, 'models'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'models', 'ky-Q4_K_M.gguf'), 'x');
+    assert.equal(findModelFile('ky-Q4_K_M.gguf', home), path.join(home, 'models', 'ky-Q4_K_M.gguf'));
+    assert.equal(defaults(home).models.find(m => m.id === 'ky-local').fileFound, true);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});

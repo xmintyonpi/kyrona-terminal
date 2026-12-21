@@ -21,6 +21,14 @@ Personal Windows x64 desktop shell for Ky. Start `dist/Kyrona Terminal-win32-x64
 - **Type Pi sign-in command** types the Pi login command for robinhood-trading into a Git Bash tab without pressing Enter, so the one-time OAuth sign-in only starts when you press Enter yourself.
 - The panel logic lives in mcp.cjs. It never signs in, sends credentials, starts a model, or touches the GPU.
 
+## Watcher Gate (added 2026-12-20)
+
+- The **Watcher Gate** quick action opens a panel that checks whether a Scout proposal is fully backed by evidence. It shows the five Scout citation skills (citation-discipline, claim-ledger, evidence-grading, timestamp-normalization, proposal-gate) in C:/Users/uhwtf/skills, whether each is indexed, the total indexed skill count, and whether the Kyrona Scout package is in C:/Users/uhwtf/Projects/kyrona-scout.
+- Paste a proposal JSON, or click **Load PASS sample**, **Load FAIL sample** or **Load Scout sample**, then click **Validate Proposal**. The verdict badge shows PASS or FAIL, evidence coverage, claim counts, and every failure with its claim id.
+- It accepts skill pack claim objects, skill pack proposals with a claim_ledger, Kyrona Scout proposal.json files that follow proposal.schema.json (CLM, EVD and DRV ids, proposal_gate), and edgar_scout.py bundles (citation_gate).
+- Checks: valid JSON, claim ids and statuses, evidence type, source title, locator and source id, quote or output, evidence grade (A1/A2 for Scout proposals, A1/A2/B1/B2 for skill pack proposals), ISO 8601 observed_at and effective_at, stale or inverted timestamps, derived numbers with inputs, formula, unit and computed_at, and self reported gate results. PASS needs evidence coverage of 1.0 and zero failures.
+- The logic lives in watcher.cjs. It is deterministic and local: no network, no model, no GPU.
+
 ## Build on this PC
 
 Requires current Windows x64, Git for Windows in Program Files, Windows PowerShell, the existing workspaces, and Node 22.12+ with npm. The build uses Electron, xterm.js and node-pty. Run `npm ci`, `npm test`, `npm start` or `npm run package`. Package into a fresh `dist` location with the previous build closed. The test suite spawns real shells, checks local paths and expects `pi` on PATH, but never invokes the assistant or any trading tools. Avoid exposing the Electron debugging interface. No server required.

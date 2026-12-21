@@ -16,5 +16,10 @@ contextBridge.exposeInMainWorld('kyrona',{
   mcp:{
     status:()=>ipcRenderer.invoke('mcp:status'),
     probe:()=>ipcRenderer.invoke('mcp:probe')
+  },
+  watcher:{
+    status:()=>ipcRenderer.invoke('watcher:status'),
+    validate:text=>ipcRenderer.invoke('watcher:validate',text),
+    samples:()=>ipcRenderer.invoke('watcher:samples')
   }
 });

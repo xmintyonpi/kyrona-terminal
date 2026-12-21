@@ -61,6 +61,7 @@
     <button data-quick="clear" title="Clear the screen">Clear</button>
     <button data-quick="agent" class="accent" title="Open Build Your Agent">Build Your Agent</button>
     <button data-quick="robinhood" title="Robinhood Trading MCP: status, connection check and sign-in steps">Robinhood MCP</button>
+    <button data-quick="watcher" title="Watcher Gate: check that a Scout proposal is fully backed by evidence">Watcher Gate</button>
   </div>
   <div id="screen"><div id="empty" hidden><img src="assets/compass.svg" alt=""><button data-kind="shell">Open a new terminal</button></div></div>
   <section id="agent-panel" hidden aria-label="Build Your Agent">
@@ -100,6 +101,36 @@
         <span id="mcp-status" role="status"></span>
       </div>
       <p class="note">One-time sign-in: click <b>Type Pi sign-in command</b>, press <b>Enter</b> in the Git Bash tab, then approve access on the Robinhood page that opens in your browser. Nothing is signed in until you do that.</p>
+    </div>
+  </section>
+  <section id="watcher-panel" hidden aria-label="Watcher Gate">
+    <div class="ahead"><img class="compass" src="assets/compass.svg" alt=""><h3>Watcher Gate</h3><span id="watcher-sub">No source, no proposal</span><button id="watcher-close" aria-label="Close Watcher Gate" title="Back to terminal">Back to terminal</button></div>
+    <div class="abody">
+      <p class="note">Deterministic evidence check for Scout proposals. Runs locally in plain code with no model, no network and no GPU. A proposal passes only when every material claim is SUPPORTED by graded, dated evidence and evidence coverage is 1.0.</p>
+      <div class="wstrip" id="watcher-skills" aria-label="Scout citation skills"></div>
+      <p id="watcher-index" class="note"></p>
+      <div class="aactions">
+        <button type="button" id="watcher-refresh">Refresh</button>
+        <button type="button" id="watcher-load-pass">Load PASS sample</button>
+        <button type="button" id="watcher-load-fail">Load FAIL sample</button>
+        <button type="button" id="watcher-load-scout">Load Scout sample</button>
+      </div>
+      <label class="wlabel" for="watcher-input">Proposal JSON (skill pack claims, Kyrona Scout proposal.json, or an edgar_scout.py bundle)</label>
+      <textarea id="watcher-input" rows="14" spellcheck="false" placeholder="Paste a proposal JSON here, or click a sample button."></textarea>
+      <div class="aactions">
+        <button type="button" id="watcher-validate" class="accent">Validate Proposal</button>
+        <button type="button" id="watcher-clear">Clear</button>
+        <span id="watcher-status" role="status"></span>
+      </div>
+      <div id="watcher-result" class="wresult" hidden>
+        <div class="wverdict"><span id="watcher-badge" class="wbadge"></span><span id="watcher-summary"></span></div>
+        <dl class="mcpinfo" id="watcher-counts"></dl>
+        <h4 class="mcphead" id="watcher-fail-head">Failures</h4>
+        <ul id="watcher-failures" class="wlist"></ul>
+        <h4 class="mcphead" id="watcher-warn-head" hidden>Warnings</h4>
+        <ul id="watcher-warnings" class="wlist"></ul>
+        <details><summary>Full verdict JSON</summary><pre id="watcher-json"></pre></details>
+      </div>
     </div>
   </section>
 </main>

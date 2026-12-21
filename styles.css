@@ -116,3 +116,28 @@ button.accent, #quick button.accent { color:var(--gold); border-color:#99784d; }
 .aactions button:disabled { opacity:.5; cursor:default; }
 #agent-status { color:var(--gold); font:12px var(--mono); user-select:text; }
 @media(max-width:860px) { .arow { flex-direction:column; } #quick .qlabel { display:none; } }
+
+/* Watcher Gate panel */
+#watcher-panel { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; background:var(--ink); }
+#watcher-close { margin-left:auto; padding:6px 12px; border:1px solid #65646a; color:var(--quiet); font-size:13px; }
+#watcher-panel .abody { display:flex; flex-direction:column; gap:12px; max-width:980px; }
+.wstrip { display:flex; flex-wrap:wrap; gap:8px; }
+.wchip { display:flex; align-items:center; gap:7px; font:12px var(--mono); color:var(--quiet); border:1px solid #34353d; border-radius:12px; padding:3px 11px; background:#12131a; }
+.wchip.ok { color:#9cd6b8; border-color:#3d6b55; }
+.wchip.bad { color:#fb9386; border-color:#7a4640; }
+.wlabel { color:var(--quiet); font-size:13px; }
+#watcher-input { font:13px var(--mono); color:var(--text); background:#14151b; border:1px solid #34353d; border-radius:6px; padding:10px; width:100%; resize:vertical; line-height:1.5; min-height:200px; user-select:text; }
+#watcher-input:focus { outline:2px solid var(--gold); outline-offset:-1px; }
+#watcher-status { color:var(--gold); font:12px var(--mono); user-select:text; }
+.wresult { display:flex; flex-direction:column; gap:10px; border:1px solid #2c2d35; border-radius:8px; padding:14px 16px; background:#0c0d12; }
+.wverdict { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.wbadge { font:700 18px var(--mono); letter-spacing:.08em; padding:4px 16px; border-radius:8px; border:1px solid #34353d; }
+.wbadge.pass { color:#9cd6b8; border-color:#3d6b55; background:#0f1d17; }
+.wbadge.fail { color:#fb9386; border-color:#7a4640; background:#1f1211; }
+#watcher-summary { color:var(--text); font-size:13px; }
+.wlist { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:5px; font-size:13px; }
+.wlist li { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+.wlist code { color:var(--gold); }
+.wlist.bad code { color:#fb9386; }
+.wresult details summary { cursor:pointer; color:var(--quiet); font-size:12px; }
+#watcher-json { font:12px var(--mono); color:var(--text); white-space:pre-wrap; user-select:text; margin:8px 0 0; }

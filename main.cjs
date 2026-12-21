@@ -6,6 +6,7 @@ const {profile,size,shellEnv} = require('./core.cjs');
 const {monitor} = require('./stats.cjs');
 const {defaults, saveAgent, listAgents} = require('./agents.cjs');
 const {mcpStatus, probeRobinhood} = require('./mcp.cjs');
+const {skillPackStatus, validateProposal, samples: watcherSamples} = require('./watcher.cjs');
 const entry=pathToFileURL(path.join(__dirname,'index.html')).href;
 const tabs=new Map();
 let win, stopMonitor, closing=false;
@@ -69,6 +70,16 @@ ipcMain.handle('mcp:probe', async event => {
   if (!trusted(event)) return null;
   try { return await probeRobinhood(); } catch (e) { return {ok:false, summary:'Check failed: '+e.message}; }
 });
+// Watcher Gate panel: deterministic local validation of Scout proposals. Reads skill files only.
+ipcMain.handle('watcher:status', event => {
+  if (!trusted(event)) return null;
+  try { return skillPackStatus(); } catch (e) { return {error: e.message}; }
+});
+ipcMain.handle('watcher:validate', (event, text) => {
+  if (!trusted(event)) return null;
+  try { return validateProposal(typeof text === 'string' ? text : ''); } catch (e) { return {verdict:'FAIL', evidence_coverage:0, failures:[{code:'VALIDATOR_ERROR', claim_id:null, message:e.message}], warnings:[]}; }
+});
+ipcMain.handle('watcher:samples', event => trusted(event) ? watcherSamples() : null);
 function cleanup() {
   closing=true;
   stopMonitor?.();stopMonitor=null;

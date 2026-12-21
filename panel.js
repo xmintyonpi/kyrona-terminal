@@ -34,8 +34,9 @@ function runQuick(name){
 }
 for(const b of document.querySelectorAll('[data-quick]'))b.onclick=()=>{
   const q=b.dataset.quick;
-  if(q==='agent'){closeMcp(false);return openPanel();}
-  if(q==='robinhood'){closePanel(false);return openMcp();}
+  if(q==='agent'){closeMcp(false);closeWatcher(false);return openPanel();}
+  if(q==='robinhood'){closePanel(false);closeWatcher(false);return openMcp();}
+  if(q==='watcher'){closePanel(false);closeMcp(false);return openWatcher();}
   runQuick(q);
 };
 
@@ -95,7 +96,7 @@ function closePanel(focus=true){
   panel.hidden=true;
   if(focus)focusShell();
 }
-$('agent-open').onclick=()=>{closeMcp(false);panel.hidden?openPanel():closePanel();};
+$('agent-open').onclick=()=>{closeMcp(false);closeWatcher(false);panel.hidden?openPanel():closePanel();};
 $('agent-close').onclick=()=>closePanel();
 $('agent-model').onchange=modelNote;
 $('agent-reset').onclick=()=>{if(config){fill(config.profile);$('agent-status').textContent='Reset to Ky defaults (not saved yet)';}};
@@ -119,12 +120,13 @@ $('agent-form').onsubmit=async e=>{
   $('agent-save').disabled=false;
 };
 // Opening another tab or shell returns to the terminal view.
-for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>{closePanel(false);closeMcp(false);});
-$('tabs').addEventListener('click',()=>{closePanel(false);closeMcp(false);});
+for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);});
+$('tabs').addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);});
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape' && !document.querySelector('dialog[open]')){
     if(!panel.hidden){closePanel();e.preventDefault();}
     else if(!mcpPanel.hidden){closeMcp();e.preventDefault();}
+    else if(!watcherPanel.hidden){closeWatcher();e.preventDefault();}
   }
 },true);
 // Robinhood MCP panel: status of the local MCP wiring, a read-only connection check,
@@ -158,6 +160,7 @@ async function refreshMcp(){
 }
 async function openMcp(){
   mcpPanel.hidden=false;
+  closeWatcher(false);
   $('mcp-close').focus();
   await refreshMcp();
 }
@@ -184,5 +187,104 @@ $('mcp-login').onclick=()=>{
   if(tabs.size>=12){$('state').textContent='12 tabs maximum';return;}
   start('shell');
   pendingCommand={id:serial,text:cmd,enter:false};
+};
+// Watcher Gate panel: shows the Scout citation skills and runs the deterministic
+// proposal validator in watcher.cjs through the watcher IPC handlers.
+const watcherPanel=$('watcher-panel');
+let watcherSamples=null;
+function chip(text,cls){
+  const s=document.createElement('span');s.className='wchip'+(cls?' '+cls:'');s.textContent=text;return s;
+}
+async function refreshWatcher(){
+  const strip=$('watcher-skills');
+  try{
+    const s=await api.watcher.status();
+    if(!s || s.error){strip.replaceChildren(chip('Could not read skill status'+(s&&s.error?': '+s.error:''),'bad'));return;}
+    const items=s.skills.map(k=>{
+      const ok=k.installed && k.indexed;
+      return chip(k.id+': '+(ok?'installed':k.installed?'installed, not indexed':'missing'),ok?'ok':'bad');
+    });
+    items.push(chip('Scout package: '+(s.scout.present?'found':'not found'),s.scout.present?'ok':''));
+    strip.replaceChildren(...items);
+    $('watcher-index').textContent=(s.allInstalled?'All 5':'Only '+s.installedCount+' of 5')+' Scout citation skills installed in '+s.skillsDir+'. '
+      +(s.indexOk?'Pi skill index lists '+s.totalIndexed+' skills, '+s.indexedCount+' of the 5 are indexed.':'Skill index could not be read: '+s.indexError+'.')
+      +' Scout package folder: '+s.scout.dir+'.';
+  }catch(err){strip.replaceChildren(chip('Could not read skill status: '+err.message,'bad'));}
+}
+async function openWatcher(){
+  watcherPanel.hidden=false;
+  $('watcher-close').focus();
+  await refreshWatcher();
+}
+function closeWatcher(focus=true){
+  if(watcherPanel.hidden)return;
+  watcherPanel.hidden=true;
+  if(focus)focusShell();
+}
+async function loadWatcherSample(kind){
+  try{
+    if(!watcherSamples)watcherSamples=await api.watcher.samples();
+    if(!watcherSamples){$('watcher-status').textContent='Samples are unavailable';return;}
+    $('watcher-input').value=watcherSamples[kind]||'';
+    $('watcher-result').hidden=true;
+    $('watcher-status').textContent='Loaded '+kind.toUpperCase()+' sample. Click Validate Proposal.';
+  }catch(err){$('watcher-status').textContent='Could not load sample: '+err.message;}
+}
+function row(list,code,claim,msg){
+  const li=document.createElement('li');
+  const c=document.createElement('code');c.textContent=code;
+  li.append(c);
+  if(claim){const b=document.createElement('b');b.textContent=claim;li.append(b);}
+  const m=document.createElement('span');m.textContent=msg;li.append(m);
+  list.append(li);
+}
+function renderVerdict(r){
+  const pass=r.verdict==='PASS';
+  const badge=$('watcher-badge');
+  badge.textContent=pass?'PASS':'FAIL';
+  badge.className='wbadge '+(pass?'pass':'fail');
+  const c=r.counts||{};
+  $('watcher-summary').textContent=pass
+    ?'Every material claim is supported. This proposal may move on to review.'
+    :'Blocked. No source, no proposal.';
+  const dl=$('watcher-counts');
+  dl.replaceChildren();
+  const add=(k,v)=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);};
+  add('Evidence coverage',String(r.evidence_coverage));
+  add('Format',r.format||'unknown');
+  if(r.proposal_id)add('Proposal',r.proposal_id);
+  if(r.grade_policy)add('Grade policy',r.grade_policy);
+  add('Claims',String(c.claims??0));
+  add('Material claims',String(c.material_claims??0));
+  add('Supported material claims',String(c.supported_material_claims??0));
+  if(c.evidence_objects)add('Evidence objects',String(c.evidence_objects));
+  if(c.derived_values)add('Derived values',String(c.derived_values));
+  add('Checked at',r.checked_at||'');
+  const fl=$('watcher-failures');fl.replaceChildren();fl.className='wlist bad';
+  for(const f of r.failures||[])row(fl,f.code,f.claim_id,f.message);
+  if(!(r.failures||[]).length)row(fl,'none',null,'No failures.');
+  const wl=$('watcher-warnings');wl.replaceChildren();
+  for(const w of r.warnings||[])row(wl,w.code,w.claim_id,w.message);
+  $('watcher-warn-head').hidden=!(r.warnings||[]).length;
+  wl.hidden=!(r.warnings||[]).length;
+  $('watcher-json').textContent=JSON.stringify(r,null,2);
+  $('watcher-result').hidden=false;
+}
+$('watcher-close').onclick=()=>closeWatcher();
+$('watcher-refresh').onclick=()=>refreshWatcher();
+$('watcher-load-pass').onclick=()=>loadWatcherSample('pass');
+$('watcher-load-fail').onclick=()=>loadWatcherSample('fail');
+$('watcher-load-scout').onclick=()=>loadWatcherSample('scout');
+$('watcher-clear').onclick=()=>{$('watcher-input').value='';$('watcher-result').hidden=true;$('watcher-status').textContent='Cleared';$('watcher-input').focus();};
+$('watcher-validate').onclick=async()=>{
+  $('watcher-validate').disabled=true;
+  $('watcher-status').textContent='Validating...';
+  try{
+    const r=await api.watcher.validate($('watcher-input').value);
+    if(!r){$('watcher-status').textContent='Watcher Gate is unavailable';return;}
+    renderVerdict(r);
+    $('watcher-status').textContent='Verdict: '+r.verdict;
+  }catch(err){$('watcher-status').textContent='Validation failed: '+err.message;}
+  $('watcher-validate').disabled=false;
 };
 })();

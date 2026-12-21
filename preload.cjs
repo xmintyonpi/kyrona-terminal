@@ -22,5 +22,12 @@ contextBridge.exposeInMainWorld('kyrona',{
     validate:text=>ipcRenderer.invoke('watcher:validate',text),
     open:()=>ipcRenderer.invoke('watcher:open'),
     samples:()=>ipcRenderer.invoke('watcher:samples')
+  },
+  skills:{
+    list:()=>ipcRenderer.invoke('skills:list'),
+    read:id=>ipcRenderer.invoke('skills:read',id),
+    readMini:id=>ipcRenderer.invoke('skills:readMini',id),
+    togglePin:id=>ipcRenderer.invoke('skills:togglePin',id),
+    openFolder:req=>ipcRenderer.invoke('skills:openFolder',req)
   }
 });

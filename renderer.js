@@ -112,7 +112,7 @@ for(const b of document.querySelectorAll('[data-kind]'))b.onclick=()=>start(b.da
 window.addEventListener('keydown',e=>{
   if(document.querySelector('dialog[open]'))return;
   // While typing in the Build Your Agent panel, leave keys like Ctrl+Shift+C (copy) to the form.
-  if(e.target instanceof Element && e.target.closest('#agent-panel,#mcp-panel,#watcher-panel'))return;
+  if(e.target instanceof Element && e.target.closest('#agent-panel,#mcp-panel,#watcher-panel,#skills-panel'))return;
   const key=e.key.toLowerCase();
   if(key==='f1')$('guide').click();
   else if(!e.ctrlKey || e.altKey)return;

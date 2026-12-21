@@ -27,6 +27,7 @@ function runQuick(name){
   closePanel(false);
   closeMcp(false);
   closeWatcher(false);
+  closeSkills(false);
   if(active && !active.exited && active.kind==='powershell'){
     api.input(active.id,'\x1b'+POWERSHELL[name]+'\r');active.term.focus();return;
   }
@@ -38,9 +39,10 @@ function runQuick(name){
 }
 for(const b of document.querySelectorAll('[data-quick]'))b.onclick=()=>{
   const q=b.dataset.quick;
-  if(q==='agent'){closeMcp(false);closeWatcher(false);return openPanel();}
-  if(q==='robinhood'){closePanel(false);closeWatcher(false);return openMcp();}
-  if(q==='watcher'){closePanel(false);closeMcp(false);return openWatcher();}
+  if(q==='agent'){closeMcp(false);closeWatcher(false);closeSkills(false);return openPanel();}
+  if(q==='robinhood'){closePanel(false);closeWatcher(false);closeSkills(false);return openMcp();}
+  if(q==='watcher'){closePanel(false);closeMcp(false);closeSkills(false);return openWatcher();}
+  if(q==='skills'){return skillsPanel.hidden?openSkills():closeSkills();}
   runQuick(q);
 };
 
@@ -83,6 +85,7 @@ async function refreshSaved(selectId){
   sel.value=selectId && saved.some(a=>a.id===selectId)?selectId:'';
 }
 async function openPanel(){
+  closeSkills(false);
   if(!config){
     config=await api.agents.defaults();
     if(!config){$('state').textContent='Build Your Agent is unavailable';return;}
@@ -101,7 +104,7 @@ function closePanel(focus=true){
   panel.hidden=true;
   if(focus)focusShell();
 }
-$('agent-open').onclick=()=>{closeMcp(false);closeWatcher(false);panel.hidden?openPanel():closePanel();};
+$('agent-open').onclick=()=>{closeMcp(false);closeWatcher(false);closeSkills(false);panel.hidden?openPanel():closePanel();};
 $('agent-close').onclick=()=>closePanel();
 $('agent-model').onchange=modelNote;
 $('agent-reset').onclick=()=>{if(config){fill(config.profile);$('agent-status').textContent='Reset to Ky defaults (not saved yet)';}};
@@ -125,13 +128,14 @@ $('agent-form').onsubmit=async e=>{
   $('agent-save').disabled=false;
 };
 // Opening another tab or shell returns to the terminal view.
-for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);});
-$('tabs').addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);});
+for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);});
+$('tabs').addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);});
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape' && !document.querySelector('dialog[open]')){
     if(!panel.hidden){closePanel();e.preventDefault();}
     else if(!mcpPanel.hidden){closeMcp();e.preventDefault();}
     else if(!watcherPanel.hidden){closeWatcher();e.preventDefault();}
+    else if(!skillsPanel.hidden){closeSkills();e.preventDefault();}
   }
 },true);
 // Robinhood MCP panel: status of the local MCP wiring, a read-only connection check,
@@ -166,6 +170,7 @@ async function refreshMcp(){
 async function openMcp(){
   mcpPanel.hidden=false;
   closeWatcher(false);
+  closeSkills(false);
   $('mcp-close').focus();
   await refreshMcp();
 }
@@ -218,6 +223,7 @@ async function refreshWatcher(){
 }
 async function openWatcher(){
   watcherPanel.hidden=false;
+  closeSkills(false);
   $('watcher-close').focus();
   await refreshWatcher();
 }
@@ -306,4 +312,262 @@ $('watcher-validate').onclick=async()=>{
   }catch(err){$('watcher-status').textContent='Validation failed: '+err.message;}
   $('watcher-validate').disabled=false;
 };
+
+// Skills Browser panel: browse every local skill by type, pin a Daily Stack, read SKILL.md,
+// see each category's Preferred Language and Token Saver guide, and browse niche mini-skills.
+const skillsPanel=$('skills-panel');
+let skillsData=null, skillsView={kind:'pinned'}, skillsQuery='', skillsSelected=null, skillsReader=null;
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+
+function closeSkills(focus=true){
+  if(skillsPanel.hidden)return;
+  skillsPanel.hidden=true;
+  if(focus)focusShell();
+}
+function closeOthers(){closePanel(false);closeMcp(false);closeWatcher(false);}
+
+async function loadSkills(){
+  $('skills-status').textContent='Loading skills...';
+  try{
+    const d=await api.skills.list();
+    if(!d){$('skills-status').textContent='Skills Browser is unavailable';return false;}
+    skillsData=d;
+    $('skills-sub').textContent=d.total+' skills · '+d.categoryCount+' categories · '+(d.miniSkills||[]).length+' mini-skills';
+    if(!d.ok){$('skills-status').textContent='Could not read the skills index: '+d.error;return true;}
+    $('skills-status').textContent=d.pinsError?d.pinsError:(d.byTypeExists?'':'The by-type folder view is missing. Run python sync-by-type.py in the skills folder.');
+    return true;
+  }catch(err){$('skills-status').textContent='Could not load skills: '+err.message;return false;}
+}
+async function openSkills(){
+  closeOthers();
+  skillsPanel.hidden=false;
+  if(await loadSkills()){renderTypes();renderSkills();}
+  $('skills-search').focus();
+}
+function typeButton(label,count,view,cls){
+  const b=el('button','stype'+(cls?' '+cls:''));
+  b.type='button';
+  b.append(el('span','stype-name',label));
+  if(count!=null)b.append(el('span','scount',String(count)));
+  const on=skillsView.kind===view.kind && skillsView.category===view.category;
+  b.classList.toggle('on',on);
+  b.setAttribute('aria-pressed',on?'true':'false');
+  b.onclick=()=>{skillsView=view;renderTypes();renderSkills();$('skills-list').scrollTop=0;};
+  return b;
+}
+function renderTypes(){
+  const nav=$('skills-types');
+  nav.replaceChildren();
+  if(!skillsData)return;
+  nav.append(typeButton('Pinned / Daily Stack',skillsData.pinned.length,{kind:'pinned'},'pin'));
+  nav.append(typeButton('All',skillsData.total,{kind:'all'}));
+  nav.append(typeButton('Mini-Skills',(skillsData.miniSkills||[]).length,{kind:'mini'},'mini'));
+  nav.append(el('div','stypes-label','Types'));
+  const cats=[...skillsData.categories];
+  const tr=cats.findIndex(c=>c.name==='Trading & Research');
+  if(tr>0)cats.unshift(cats.splice(tr,1)[0]);
+  for(const c of cats)nav.append(typeButton(c.name,c.count,{kind:'category',category:c.name},c.name==='Trading & Research'?'trade':''));
+}
+function matches(s,q){
+  if(!q)return true;
+  const hay=(s.name+' '+s.id+' '+(s.category||'')+' '+(s.tags||[]).join(' ')+' '+(s.description||'')+' '+(s.file||'')).toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every(t=>hay.includes(t));
+}
+function renderBanner(){
+  const box=$('skills-banner');
+  box.replaceChildren();
+  if(!skillsData || skillsView.kind!=='category'){box.hidden=true;return;}
+  const cat=skillsData.categories.find(c=>c.name===skillsView.category);
+  box.hidden=false;
+  const head=el('div','sbanner-head');
+  head.append(el('b','',skillsView.category),el('span','sbanner-tag','Preferred Language & Token Saver'));
+  box.append(head);
+  const g=cat && cat.guide;
+  if(!g){box.append(el('p','note','No category guide yet. Add this category to category-guides.json in the skills folder.'));return;}
+  const langs=el('div','slangs');
+  langs.append(el('span','note','Preferred languages'));
+  for(const l of g.preferred_languages)langs.append(el('span','slang',l));
+  box.append(langs);
+  if(g.automations.length){
+    const ul=el('ul','sautos');
+    for(const a of g.automations)ul.append(el('li','',a));
+    box.append(ul);
+  }
+  if(g.token_rule)box.append(el('p','srule',g.token_rule));
+}
+function skillRow(s,isMini){
+  const row=el('div','srow');
+  row.setAttribute('role','listitem');
+  row.dataset.id=s.id;
+  if(skillsSelected && skillsSelected.id===s.id && skillsSelected.mini===!!isMini)row.classList.add('sel');
+  const open=el('button','sopen');
+  open.type='button';
+  const top=el('span','srow-top');
+  top.append(el('b','sname',s.name));
+  top.append(el('span','sbadge'+(s.category==='Trading & Research'?' trade':''),isMini?'Mini-Skill':s.category));
+  if(!isMini && skillsData.pinned.includes(s.id))top.append(el('span','spinned','Pinned'));
+  open.append(top);
+  open.append(el('span','sdesc',s.description||''));
+  open.title=isMini?s.path:s.id;
+  open.onclick=()=>isMini?readMini(s):readOne(s);
+  row.append(open);
+  if(isMini){
+    row.append(el('span','slines',s.lines+' lines'));
+  }else{
+    const pinned=skillsData.pinned.includes(s.id);
+    const pin=el('button','spin'+(pinned?' on':''),pinned?'Unpin':'Pin');
+    pin.type='button';
+    pin.title=(pinned?'Remove ':'Add ')+s.name+(pinned?' from':' to')+' Pinned / Daily Stack';
+    pin.setAttribute('aria-pressed',pinned?'true':'false');
+    pin.onclick=()=>toggleSkillPin(s.id);
+    row.append(pin);
+  }
+  return row;
+}
+function renderSkills(){
+  renderBanner();
+  const list=$('skills-list');
+  list.replaceChildren();
+  if(!skillsData)return;
+  const q=skillsQuery.trim();
+  let rows=[], label='';
+  if(skillsView.kind==='mini'){
+    rows=(skillsData.miniSkills||[]).filter(m=>matches(m,q));
+    for(const m of rows)list.append(skillRow(m,true));
+    label=rows.length+' mini-skill'+(rows.length===1?'':'s');
+    if(!rows.length)list.append(el('p','note sempty',q?'No mini-skills match "'+q+'".':'No mini-skills yet. Save a .md file in '+skillsData.miniSkillsDir+' and click Refresh.'));
+  }else{
+    const pinned=new Set(skillsData.pinned);
+    let items=skillsData.skills;
+    if(skillsView.kind==='pinned')items=items.filter(s=>pinned.has(s.id));
+    if(skillsView.kind==='category')items=items.filter(s=>s.category===skillsView.category);
+    rows=items.filter(s=>matches(s,q));
+    if(skillsView.kind==='pinned')rows=[...rows].sort((a,b)=>skillsData.pinned.indexOf(a.id)-skillsData.pinned.indexOf(b.id));
+    for(const s of rows)list.append(skillRow(s,false));
+    label=rows.length+' skill'+(rows.length===1?'':'s');
+    if(!rows.length){
+      const msg=skillsView.kind==='pinned' && !q?'Nothing pinned yet. Click Pin on any skill to add it to your Daily Stack.':q?'No skills match "'+q+'".':'No skills here.';
+      list.append(el('p','note sempty',msg));
+    }
+  }
+  if(skillsData.ok){
+    const where=skillsView.kind==='category'?skillsView.category:skillsView.kind==='pinned'?'Pinned / Daily Stack':skillsView.kind==='mini'?'Mini-Skills':'All';
+    $('skills-status').textContent=label+' in '+where+(q?' matching "'+q+'"':'');
+  }
+}
+async function toggleSkillPin(id){
+  try{
+    const r=await api.skills.togglePin(id);
+    if(!r || !r.ok){$('skills-status').textContent='Could not change pin: '+((r&&r.error)||'unavailable');return;}
+    skillsData.pinned=r.pinned;
+    renderTypes();renderSkills();
+    const again=$('skills-list').querySelector('.srow[data-id="'+CSS.escape(id)+'"] .spin');
+    if(again)again.focus();
+    $('skills-status').textContent=(r.pinnedNow?'Pinned ':'Unpinned ')+id+'. '+r.pinned.length+' pinned in Daily Stack.';
+  }catch(err){$('skills-status').textContent='Could not change pin: '+err.message;}
+}
+// Small safe Markdown renderer: builds DOM nodes with textContent only, never innerHTML.
+function inlineMd(parent,text){
+  const re=/(`[^`]+`)|(\*\*[^*]+\*\*)|(\[[^\]]+\]\([^)]+\))/g;
+  let last=0,m;
+  while((m=re.exec(text))){
+    if(m.index>last)parent.append(document.createTextNode(text.slice(last,m.index)));
+    const tok=m[0];
+    if(tok[0]==='`')parent.append(el('code','',tok.slice(1,-1)));
+    else if(tok.startsWith('**'))parent.append(el('strong','',tok.slice(2,-2)));
+    else{const mm=/^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);parent.append(document.createTextNode(mm[1]));const u=el('span','surl',' ('+mm[2]+')');parent.append(u);}
+    last=m.index+tok.length;
+  }
+  if(last<text.length)parent.append(document.createTextNode(text.slice(last)));
+}
+function renderMarkdown(box,text){
+  box.replaceChildren();
+  const lines=String(text||'').replace(/\r\n?/g,'\n').split('\n');
+  let i=0;
+  if(lines[0] && lines[0].trim()==='---'){
+    const end=lines.indexOf('---',1);
+    if(end>0){
+      const pre=el('pre','sfront',lines.slice(1,end).join('\n'));
+      box.append(pre);i=end+1;
+    }
+  }
+  let list=null, para=null;
+  const flush=()=>{para=null;};
+  while(i<lines.length){
+    const line=lines[i];
+    if(/^```/.test(line.trim())){
+      list=null;flush();
+      const buf=[];i++;
+      while(i<lines.length && !/^```/.test(lines[i].trim())){buf.push(lines[i]);i++;}
+      box.append(el('pre','scode',buf.join('\n')));i++;continue;
+    }
+    const h=/^(#{1,6})\s+(.*)$/.exec(line);
+    if(h){list=null;flush();const e=el('h'+Math.min(6,h[1].length+1));inlineMd(e,h[2]);box.append(e);i++;continue;}
+    const li=/^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    if(li){
+      flush();
+      const ordered=/\d/.test(li[1]);
+      if(!list || list.ordered!==ordered){const l=el(ordered?'ol':'ul','');l.ordered=ordered;box.append(l);list=l;}
+      const item=el('li');inlineMd(item,li[2]);list.append(item);i++;continue;
+    }
+    if(/^\s*>/.test(line)){list=null;flush();const q=el('blockquote');inlineMd(q,line.replace(/^\s*>\s?/,''));box.append(q);i++;continue;}
+    if(!line.trim()){list=null;flush();i++;continue;}
+    if(/^(---+|\*\*\*+|___+)$/.test(line.trim())){list=null;flush();box.append(el('hr'));i++;continue;}
+    list=null;
+    if(para){para.append(document.createTextNode(' '));inlineMd(para,line.trim());}
+    else{para=el('p');inlineMd(para,line.trim());box.append(para);}
+    i++;
+  }
+  if(!box.childNodes.length)box.append(el('p','note','This file is empty.'));
+}
+function showReader(title,pathText,folderReq,text,error){
+  $('skills-reader-title').textContent=title;
+  $('skills-reader-path').textContent=pathText||'';
+  skillsReader=folderReq;
+  $('skills-copy-path').disabled=!pathText;
+  $('skills-open-folder').disabled=!folderReq;
+  const body=$('skills-reader-body');
+  if(error){body.replaceChildren(el('p','note',error));return;}
+  renderMarkdown(body,text);
+  body.scrollTop=0;
+}
+async function readOne(s){
+  skillsSelected={id:s.id,mini:false};
+  renderSkills();
+  try{
+    const r=await api.skills.read(s.id);
+    if(!r){showReader(s.name,'',null,'','Reading skills is unavailable.');return;}
+    if(!r.ok){showReader(s.name,r.folder||'',r.folder?{kind:'skill',id:s.id}:null,'',r.error);return;}
+    showReader(r.skill.name,r.path,{kind:'skill',id:s.id},r.text);
+  }catch(err){showReader(s.name,'',null,'','Could not read skill: '+err.message);}
+}
+async function readMini(m){
+  skillsSelected={id:m.id,mini:true};
+  renderSkills();
+  try{
+    const r=await api.skills.readMini(m.id);
+    if(!r || !r.ok){showReader(m.name,m.path,{kind:'mini-skills'},'',(r&&r.error)||'Reading mini-skills is unavailable.');return;}
+    showReader(r.mini.name,r.path,{kind:'mini-skills'},r.text);
+  }catch(err){showReader(m.name,'',null,'','Could not read mini-skill: '+err.message);}
+}
+async function openSkillsFolder(req,label){
+  try{
+    const r=await api.skills.openFolder(req);
+    $('skills-status').textContent=!r?'Opening folders is unavailable':r.ok?'Opened '+r.path:('Could not open '+label+': '+r.error);
+  }catch(err){$('skills-status').textContent='Could not open '+label+': '+err.message;}
+}
+$('skills-close').onclick=()=>closeSkills();
+$('skills-refresh').onclick=async()=>{if(await loadSkills()){renderTypes();renderSkills();}};
+$('skills-open-bytype').onclick=()=>skillsView.kind==='mini'?openSkillsFolder({kind:'mini-skills'},'the mini-skills folder'):openSkillsFolder({kind:'by-type'},'the by-type folder');
+$('skills-open-folder').onclick=()=>{if(skillsReader)openSkillsFolder(skillsReader,'the folder');};
+$('skills-copy-path').onclick=async()=>{
+  const p=$('skills-reader-path').textContent;
+  try{await navigator.clipboard.writeText(p);$('skills-status').textContent='Copied '+p;}
+  catch{const ta=document.createElement('textarea');ta.value=p;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove();$('skills-status').textContent='Copied '+p;}
+};
+$('skills-search').oninput=()=>{skillsQuery=$('skills-search').value;renderSkills();$('skills-list').scrollTop=0;};
+$('skills-search').onkeydown=e=>{
+  if(e.key==='Enter'){const first=$('skills-list').querySelector('.sopen');if(first)first.click();}
+};
+$('skills-clear').onclick=()=>{$('skills-search').value='';skillsQuery='';renderSkills();$('skills-search').focus();};
 })();

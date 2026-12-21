@@ -62,6 +62,7 @@
     <button data-quick="agent" class="accent" title="Open Build Your Agent">Build Your Agent</button>
     <button data-quick="robinhood" title="Robinhood Trading MCP: status, connection check and sign-in steps">Robinhood MCP</button>
     <button data-quick="watcher" title="Watcher Gate: check that a Scout proposal is fully backed by evidence">Watcher Gate</button>
+    <button data-quick="skills" title="Skills Browser: browse all skills by type, pin favorites, read mini-skills">Skills</button>
   </div>
   <div id="screen"><div id="empty" hidden><img src="assets/compass.svg" alt=""><button data-kind="shell">Open a new terminal</button></div></div>
   <section id="agent-panel" hidden aria-label="Build Your Agent">
@@ -132,6 +133,36 @@
         <ul id="watcher-warnings" class="wlist"></ul>
         <details><summary>Full verdict JSON</summary><pre id="watcher-json"></pre></details>
       </div>
+    </div>
+  </section>
+  <section id="skills-panel" hidden aria-label="Skills Browser">
+    <div class="ahead"><img class="compass" src="assets/compass.svg" alt=""><h3>Skills Browser</h3><span id="skills-sub"></span>
+      <div class="shead-actions">
+        <button type="button" id="skills-open-bytype" title="Open the by type folder view in File Explorer">Open by-type folder</button>
+        <button type="button" id="skills-refresh">Refresh</button>
+        <button type="button" id="skills-close" aria-label="Close Skills Browser" title="Back to terminal">Close</button>
+      </div>
+    </div>
+    <div class="sbody">
+      <nav id="skills-types" class="stypes" aria-label="Skill types"></nav>
+      <div class="smain">
+        <div class="ssearch">
+          <input id="skills-search" type="search" placeholder="Search by name, id, tag or description" aria-label="Search skills" spellcheck="false" autocomplete="off">
+          <button type="button" id="skills-clear">Clear</button>
+          <span id="skills-status" role="status"></span>
+        </div>
+        <div id="skills-banner" class="sbanner" hidden></div>
+        <div id="skills-list" class="slist" role="list" aria-label="Skills"></div>
+      </div>
+      <aside id="skills-reader" class="sreader" aria-label="Skill reader">
+        <div class="sreader-head">
+          <h4 id="skills-reader-title">Reader</h4>
+          <button type="button" id="skills-copy-path" disabled>Copy path</button>
+          <button type="button" id="skills-open-folder" disabled>Open folder</button>
+        </div>
+        <p id="skills-reader-path" class="spath"></p>
+        <div id="skills-reader-body" class="smd"><p class="note">Click a skill to read its SKILL.md here.</p></div>
+      </aside>
     </div>
   </section>
 </main>

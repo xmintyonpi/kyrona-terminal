@@ -1,4 +1,4 @@
-const {app, BrowserWindow, ipcMain, dialog, session, Menu} = require('electron');
+const {app, BrowserWindow, ipcMain, dialog, session, Menu, shell} = require('electron');
 const {fork} = require('node:child_process');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -7,6 +7,7 @@ const {monitor} = require('./stats.cjs');
 const {defaults, saveAgent, listAgents} = require('./agents.cjs');
 const {mcpStatus, probeRobinhood} = require('./mcp.cjs');
 const {skillPackStatus, validateProposal, validateFile, samples: watcherSamples} = require('./watcher.cjs');
+const skillsLib = require('./skills.cjs');
 const entry=pathToFileURL(path.join(__dirname,'index.html')).href;
 const tabs=new Map();
 let win, stopMonitor, closing=false;
@@ -89,6 +90,32 @@ ipcMain.handle('watcher:open', async event => {
   } catch (e) { return {verdict: 'FAIL', evidence_coverage: 0, failures: [{code: 'FILE_UNREADABLE', claim_id: null, message: e.message}], warnings: []}; }
 });
 ipcMain.handle('watcher:samples', event => trusted(event) ? watcherSamples() : null);
+// Skills Browser panel: reads the local skills index, pins, category guides and mini-skills. Local files only.
+ipcMain.handle('skills:list', event => {
+  if (!trusted(event)) return null;
+  try { return skillsLib.listSkills(); } catch (e) { return {ok:false, error:e.message, skills:[], categories:[], pinned:[], miniSkills:[]}; }
+});
+ipcMain.handle('skills:read', (event, id) => {
+  if (!trusted(event)) return null;
+  try { return skillsLib.readSkill(id); } catch (e) { return {ok:false, error:e.message}; }
+});
+ipcMain.handle('skills:readMini', (event, id) => {
+  if (!trusted(event)) return null;
+  try { return skillsLib.readMiniSkill(id); } catch (e) { return {ok:false, error:e.message}; }
+});
+ipcMain.handle('skills:togglePin', (event, id) => {
+  if (!trusted(event)) return null;
+  try { return skillsLib.togglePin(id); } catch (e) { return {ok:false, error:e.message}; }
+});
+ipcMain.handle('skills:openFolder', async (event, req) => {
+  if (!trusted(event)) return null;
+  try {
+    const r = skillsLib.resolveFolder(req);
+    if (!r.ok) return r;
+    const err = await shell.openPath(r.path);
+    return err ? {ok:false, error:err, path:r.path} : {ok:true, path:r.path};
+  } catch (e) { return {ok:false, error:e.message}; }
+});
 function cleanup() {
   closing=true;
   stopMonitor?.();stopMonitor=null;

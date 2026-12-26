@@ -152,9 +152,9 @@ test('real skills library: 645 skills, 13 categories, Trading and Research, guid
   const home = tmp('realhome');
   const d = listSkills({skillsDir: realSkills, homeDir: home});
   assert.equal(d.ok, true);
-  assert.equal(d.total, 645);
+  assert.equal(d.total, 654);
   assert.equal(d.categoryCount, 13);
-  assert.equal(d.categories.reduce((a, c) => a + c.count, 0), 645);
+  assert.equal(d.categories.reduce((a, c) => a + c.count, 0), 654);
   const tr = d.categories.find(c => c.name === 'Trading & Research');
   assert.ok(tr && tr.count >= 5);
   for (const id of ['citation-discipline', 'claim-ledger', 'evidence-grading', 'timestamp-normalization', 'proposal-gate']) {

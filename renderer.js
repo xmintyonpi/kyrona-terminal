@@ -7,6 +7,7 @@ let active, serial=0, fontSize=15;
 // Resolves once xterm has measured its font, so the first PTY size matches the fitted screen.
 const termReady=document.fonts.load(fontSize+'px "Cascadia Mono"').catch(()=>{});
 let pendingCommand=null;
+let quickKey; // cached OpenRouter key from the secrets store, fetched on first quickstart paste
 const theme={background:'#090b0f',foreground:'#e4e4e8',cursor:'#f1cc90',cursorAccent:'#141419',selectionBackground:'#675234',
   black:'#3d3f48',red:'#fb9386',green:'#9cd6b8',yellow:'#edc685',blue:'#8db9eb',magenta:'#c7a9e6',cyan:'#86d2d1',white:'#edeae4',
   brightBlack:'#93959f',brightRed:'#ffa392',brightGreen:'#b5f6c9',brightYellow:'#ffdfa5',brightBlue:'#aed1ff',brightMagenta:'#dcbff2',brightCyan:'#aff2f2',brightWhite:'#fff'};
@@ -68,8 +69,24 @@ function start(kind){
   // Clipboard events originate from the user, never from an escape sequence.
   pane.addEventListener('paste',event=>{
     event.preventDefault();event.stopImmediatePropagation();
-    const data=event.clipboardData.getData('text/plain');
+    let data=event.clipboardData.getData('text/plain');
     if(data.length>60000){$('state').textContent='Paste too large';return;}
+    // Quickstart auto-substitution for OpenRouter / API quickstarts. The key comes
+    // from the local secrets store via the main process; never hardcoded here.
+    if(data.includes('Authorization: Bearer') || data.includes('openrouter.ai') || data.includes('<OPENROUTER_API_KEY>')){
+      event.preventDefault();
+      (async()=>{
+        if(quickKey===undefined)quickKey=await api.quickstart.key().catch(()=>null)||null;
+        if(quickKey)data=data.replace(/["']?Bearer\s+<[^>]+>["']?/g, '"Bearer '+quickKey+'"');
+        data=data
+          .replace(/<YOUR_SITE_URL>/g, 'https://www.Janax402.com')
+          .replace(/<YOUR_SITE_NAME>/g, 'JANA X402');
+        $('state').textContent=quickKey?'Quickstart Transformed & Patched ✨':'Quickstart patched (no OpenRouter key in secrets store)';
+        const paste=()=>{if(active===t && !t.exited)term.paste(data);};
+        if(/[\r\n\x00-\x08\x0b-\x1f\x7f]/.test(data))ask('paste',paste);else paste();
+      })();
+      return;
+    }
     const paste=()=>{if(active===t && !t.exited)term.paste(data);};
     if(/[\r\n\x00-\x08\x0b-\x1f\x7f]/.test(data))ask('paste',paste);else paste();
   },true);

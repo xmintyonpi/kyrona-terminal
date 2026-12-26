@@ -1,6 +1,8 @@
 const {app, BrowserWindow, ipcMain, dialog, session, Menu, shell} = require('electron');
 const {fork} = require('node:child_process');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const {pathToFileURL} = require('node:url');
 const {profile,size,shellEnv} = require('./core.cjs');
 const {monitor} = require('./stats.cjs');
@@ -106,6 +108,17 @@ ipcMain.handle('gpu:save', (event, patch) => {
 ipcMain.handle('gpu:stop', async event => {
   if (!trusted(event)) return {ok:false, error:'Not allowed.'};
   try { return await gpu.stopWorker(); } catch (e) { return {ok:false, error:e.message}; }
+});
+// Quickstart substitution: hands the renderer Ky's OpenRouter key from the local
+// secrets store so no key is ever hardcoded in shipped files. Read-only, no logging.
+const QUICKSTART_ENV = path.join(os.homedir(), '.secrets', 'free-ai-stack.env');
+ipcMain.handle('quickstart:key', event => {
+  if (!trusted(event)) return null;
+  try {
+    const line = fs.readFileSync(QUICKSTART_ENV, 'utf8').split(/\r?\n/)
+      .find(l => l.startsWith('OPENROUTER_API_KEY='));
+    return line ? line.slice('OPENROUTER_API_KEY='.length).trim() : null;
+  } catch { return null; }
 });
 // Skills Browser panel: reads the local skills index, pins, category guides and mini-skills. Local files only.
 ipcMain.handle('skills:list', event => {

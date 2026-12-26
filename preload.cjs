@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('kyrona',{
     save:patch=>ipcRenderer.invoke('gpu:save',patch),
     stop:()=>ipcRenderer.invoke('gpu:stop')
   },
+  quickstart:{ key:()=>ipcRenderer.invoke('quickstart:key') },
   skills:{
     list:()=>ipcRenderer.invoke('skills:list'),
     read:id=>ipcRenderer.invoke('skills:read',id),

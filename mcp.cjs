@@ -46,7 +46,7 @@ function ensureRegistry(home = os.homedir()) {
   const prev = data.mcpServers[ROBINHOOD.name];
   const next = {...(prev && typeof prev === 'object' ? prev : {}),
     transport: ROBINHOOD.transport, url: ROBINHOOD.url, mode: ROBINHOOD.mode,
-    auth: 'oauth, completed by Kyleigh locally'};
+    auth: 'oauth, completed locally'};
   if (JSON.stringify(prev) === JSON.stringify(next)) return {file, changed: false};
   data.mcpServers[ROBINHOOD.name] = next;
   fs.mkdirSync(path.dirname(file), {recursive: true});

@@ -2,6 +2,7 @@
 // Quick action buttons and the Build Your Agent panel. Uses the shared globals from renderer.js.
 (function(){
 const panel=$('agent-panel');
+const gpuPanel=$('gpu-panel');
 const bashLike=t=>t && !t.exited && t.kind!=='powershell' && t.kind!=='pi';
 const BASH={
   gpu:'nvidia-smi',
@@ -28,6 +29,7 @@ function runQuick(name){
   closeMcp(false);
   closeWatcher(false);
   closeSkills(false);
+  closeGpu(false);
   if(active && !active.exited && active.kind==='powershell'){
     api.input(active.id,'\x1b'+POWERSHELL[name]+'\r');active.term.focus();return;
   }
@@ -39,10 +41,11 @@ function runQuick(name){
 }
 for(const b of document.querySelectorAll('[data-quick]'))b.onclick=()=>{
   const q=b.dataset.quick;
-  if(q==='agent'){closeMcp(false);closeWatcher(false);closeSkills(false);return openPanel();}
-  if(q==='robinhood'){closePanel(false);closeWatcher(false);closeSkills(false);return openMcp();}
-  if(q==='watcher'){closePanel(false);closeMcp(false);closeSkills(false);return openWatcher();}
-  if(q==='skills'){return skillsPanel.hidden?openSkills():closeSkills();}
+  if(q==='agent'){closeMcp(false);closeWatcher(false);closeSkills(false);closeGpu(false);return openPanel();}
+  if(q==='robinhood'){closePanel(false);closeWatcher(false);closeSkills(false);closeGpu(false);return openMcp();}
+  if(q==='watcher'){closePanel(false);closeMcp(false);closeSkills(false);closeGpu(false);return openWatcher();}
+  if(q==='skills'){closePanel(false);closeMcp(false);closeWatcher(false);closeGpu(false);return skillsPanel.hidden?openSkills():closeSkills();}
+  if(q==='gpupanel'){closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);return gpuPanel.hidden?openGpu():closeGpu();}
   runQuick(q);
 };
 
@@ -86,6 +89,7 @@ async function refreshSaved(selectId){
 }
 async function openPanel(){
   closeSkills(false);
+  closeGpu(false);
   if(!config){
     config=await api.agents.defaults();
     if(!config){$('state').textContent='Build Your Agent is unavailable';return;}
@@ -104,7 +108,7 @@ function closePanel(focus=true){
   panel.hidden=true;
   if(focus)focusShell();
 }
-$('agent-open').onclick=()=>{closeMcp(false);closeWatcher(false);closeSkills(false);panel.hidden?openPanel():closePanel();};
+$('agent-open').onclick=()=>{closeMcp(false);closeWatcher(false);closeSkills(false);closeGpu(false);panel.hidden?openPanel():closePanel();};
 $('agent-close').onclick=()=>closePanel();
 $('agent-model').onchange=modelNote;
 $('agent-reset').onclick=()=>{if(config){fill(config.profile);$('agent-status').textContent='Reset to Ky defaults (not saved yet)';}};
@@ -128,14 +132,15 @@ $('agent-form').onsubmit=async e=>{
   $('agent-save').disabled=false;
 };
 // Opening another tab or shell returns to the terminal view.
-for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);});
-$('tabs').addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);});
+for(const b of document.querySelectorAll('[data-kind],#add'))b.addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);closeGpu(false);});
+$('tabs').addEventListener('click',()=>{closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);closeGpu(false);});
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape' && !document.querySelector('dialog[open]')){
     if(!panel.hidden){closePanel();e.preventDefault();}
     else if(!mcpPanel.hidden){closeMcp();e.preventDefault();}
     else if(!watcherPanel.hidden){closeWatcher();e.preventDefault();}
     else if(!skillsPanel.hidden){closeSkills();e.preventDefault();}
+    else if(!gpuPanel.hidden){closeGpu();e.preventDefault();}
   }
 },true);
 // Robinhood MCP panel: status of the local MCP wiring, a read-only connection check,
@@ -171,6 +176,7 @@ async function openMcp(){
   mcpPanel.hidden=false;
   closeWatcher(false);
   closeSkills(false);
+  closeGpu(false);
   $('mcp-close').focus();
   await refreshMcp();
 }
@@ -224,6 +230,7 @@ async function refreshWatcher(){
 async function openWatcher(){
   watcherPanel.hidden=false;
   closeSkills(false);
+  closeGpu(false);
   $('watcher-close').focus();
   await refreshWatcher();
 }
@@ -324,7 +331,7 @@ function closeSkills(focus=true){
   skillsPanel.hidden=true;
   if(focus)focusShell();
 }
-function closeOthers(){closePanel(false);closeMcp(false);closeWatcher(false);}
+function closeOthers(){closePanel(false);closeMcp(false);closeWatcher(false);closeGpu(false);}
 
 async function loadSkills(){
   $('skills-status').textContent='Loading skills...';
@@ -570,4 +577,103 @@ $('skills-search').onkeydown=e=>{
   if(e.key==='Enter'){const first=$('skills-list').querySelector('.sopen');if(first)first.click();}
 };
 $('skills-clear').onclick=()=>{$('skills-search').value='';skillsQuery='';renderSkills();$('skills-search').focus();};
+
+// GPU Operator panel: read-only nvidia-smi telemetry, Ky's saved limits, and the
+// identity-guarded stop. This panel never starts the GPU worker and never touches
+// clocks, power limits, AWCC profiles or drivers. Shares gpu-panel.json with the Pi side.
+function closeGpu(focus=true){
+  if(gpuPanel.hidden)return;
+  gpuPanel.hidden=true;
+  if(focus)focusShell();
+}
+let stopArmed=false, stopTimer=null;
+function disarmStop(){
+  stopArmed=false;
+  clearTimeout(stopTimer);stopTimer=null;
+  $('gpu-stop').textContent='Stop GPU Worker';
+}
+async function refreshGpu(){
+  $('gpu-refresh').disabled=true;
+  $('gpu-status').textContent='Reading GPU...';
+  try{
+    const t=await api.gpu.telemetry();
+    const rows=$('gpu-rows');
+    rows.replaceChildren();
+    if(!t || !t.gpu){
+      rows.append(el('dt','','Telemetry'),el('dd','',t&&t.error?t.error:'Telemetry is unavailable'));
+      $('gpu-workers').replaceChildren(chip('nvidia-smi: not readable','bad'));
+      $('gpu-status').textContent='Could not read the GPU.';
+      return;
+    }
+    const g=t.gpu, fmt=v=>(v==null?'n/a':String(v));
+    const add=(k,v)=>{rows.append(el('dt','',k),el('dd','',v));};
+    add('GPU',g.name||'n/a');
+    add('State',fmt(g.pstate)+' · '+fmt(g.clockMhz)+' MHz · '+fmt(g.utilPct)+'% util');
+    let ceiling=null;
+    try{const c=await api.gpu.config();if(c&&c.config)ceiling=c.config.vramCeilingMiB;}catch{}
+    add('VRAM',fmt(g.memUsedMiB)+' / '+fmt(g.memTotalMiB)+' MiB'+(ceiling?' · your ceiling '+ceiling:''));
+    add('Temp',fmt(g.tempC)+' °C');
+    add('Power',fmt(g.powerW)+' W');
+    add('Throttle reasons',g.throttle||'unknown');
+    const w=t.workers||{}, chips=[];
+    chips.push(chip('llama-server x'+(w.llamaServers?w.llamaServers.length:0),(w.llamaServers&&w.llamaServers.length)?'':'ok'));
+    if(w.owner)chips.push(chip('owner pid '+w.owner.pid,(w.llamaServers&&w.llamaServers.includes(w.owner.pid))?'':'bad'));
+    chips.push(chip('port 19931 '+(w.port19931==null?'unknown':w.port19931?'listening':'closed'),w.port19931?'':'ok'));
+    chips.push(chip('port 19932 '+(w.port19932==null?'unknown':w.port19932?'listening':'closed'),w.port19932?'':'ok'));
+    $('gpu-workers').replaceChildren(...chips);
+    $('gpu-status').textContent='Read '+new Date().toLocaleTimeString()+'. Low clocks at P8 while idle are normal resting, not a fault.';
+  }catch(err){$('gpu-status').textContent='Could not read the GPU: '+err.message;}
+  $('gpu-refresh').disabled=false;
+}
+function fillGpuLimits(c){
+  $('gpu-vram-ceiling').value=c.vramCeilingMiB;
+  $('gpu-vram-hard').value=c.vramHardMiB;
+  $('gpu-temp-caution').value=c.tempCautionC;
+  $('gpu-temp-abort').value=c.tempAbortC;
+  $('gpu-ctx').value=c.launch.ctxSize;
+  $('gpu-threads').value=c.launch.threads;
+  $('gpu-layers').value=c.launch.gpuLayers;
+}
+async function openGpu(){
+  gpuPanel.hidden=false;
+  closePanel(false);closeMcp(false);closeWatcher(false);closeSkills(false);
+  $('gpu-close').focus();
+  try{const c=await api.gpu.config();if(c&&c.config)fillGpuLimits(c.config);}catch{}
+  await refreshGpu();
+}
+$('gpu-close').onclick=()=>closeGpu();
+$('gpu-refresh').onclick=()=>refreshGpu();
+$('gpu-save').onclick=async()=>{
+  $('gpu-save').disabled=true;
+  $('gpu-status').textContent='Saving limits...';
+  try{
+    const r=await api.gpu.save({vramCeilingMiB:Number($('gpu-vram-ceiling').value),vramHardMiB:Number($('gpu-vram-hard').value),
+      tempCautionC:Number($('gpu-temp-caution').value),tempAbortC:Number($('gpu-temp-abort').value),
+      launch:{ctxSize:Number($('gpu-ctx').value),threads:Number($('gpu-threads').value),gpuLayers:Number($('gpu-layers').value)}});
+    if(r&&r.ok){fillGpuLimits(r.config);$('gpu-status').textContent='Limits saved'+(r.backedUp?' · previous file backed up':'')+'.';}
+    else $('gpu-status').textContent='Could not save: '+((r&&r.error)||'unavailable');
+  }catch(err){$('gpu-status').textContent='Could not save: '+err.message;}
+  $('gpu-save').disabled=false;
+};
+$('gpu-stop').onclick=async()=>{
+  if(!stopArmed){
+    stopArmed=true;
+    $('gpu-stop').textContent='Confirm Stop?';
+    stopTimer=setTimeout(disarmStop,4000);
+    $('gpu-status').textContent='Armed. Click again within 4 seconds to confirm the stop.';
+    return;
+  }
+  disarmStop();
+  $('gpu-stop').disabled=true;
+  $('gpu-status').textContent='Stopping the local GPU worker...';
+  try{
+    const r=await api.gpu.stop();
+    if(r&&r.ok){
+      $('gpu-status').textContent=(r.output||'Kyrona GPU worker stopped.').slice(0,220);
+      await new Promise(res=>setTimeout(res,600));
+      await refreshGpu();
+    } else $('gpu-status').textContent='Stop failed: '+((r&&r.error)||'unavailable');
+  }catch(err){$('gpu-status').textContent='Stop failed: '+err.message;}
+  $('gpu-stop').disabled=false;
+};
 })();

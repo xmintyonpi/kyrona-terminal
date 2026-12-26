@@ -53,6 +53,7 @@
   <div id="quick" role="toolbar" aria-label="Quick actions">
     <span class="qlabel">Quick actions</span>
     <button data-quick="gpu" title="Read only nvidia-smi: temperature, VRAM, processes">GPU Status</button>
+    <button data-quick="gpupanel" title="GPU Operator Panel: telemetry, your limits, and stopping the local GPU worker">GPU Panel</button>
     <button data-quick="health" title="System health plus local listeners on 127.0.0.1">Local Health</button>
     <button data-quick="git" title="git status --short --branch">Git Status</button>
     <button data-quick="projects" title="Go to your Projects folder">Projects</button>
@@ -102,6 +103,30 @@
         <span id="mcp-status" role="status"></span>
       </div>
       <p class="note">One-time sign-in: click <b>Type Pi sign-in command</b>, press <b>Enter</b> in the Git Bash tab, then approve access on the Robinhood page that opens in your browser. Nothing is signed in until you do that.</p>
+    </div>
+  </section>
+  <section id="gpu-panel" hidden aria-label="GPU Operator Panel">
+    <div class="ahead"><img class="compass" src="assets/compass.svg" alt=""><h3>GPU Operator Panel</h3><span id="gpu-sub">Your RTX 2070. Your limits.</span><button id="gpu-close" aria-label="Close GPU Operator Panel" title="Back to terminal">Back to terminal</button></div>
+    <div class="abody">
+      <p class="note">Read-only telemetry runs freely. <b>You set the limits; this panel never touches clocks, power limits, AWCC profiles or drivers,</b> and it never starts the GPU worker; starting stays a manual shell command. Stopping uses the identity-guarded Kyrona stop, which refuses anything that is not your local llama-server.</p>
+      <dl class="mcpinfo" id="gpu-rows"><dt>Telemetry</dt><dd>Press Refresh to read the GPU.</dd></dl>
+      <div class="wstrip" id="gpu-workers" aria-label="GPU worker status"></div>
+      <form id="gpu-form" autocomplete="off">
+        <label>VRAM ceiling (MiB)<input id="gpu-vram-ceiling" type="number" min="256" max="8192" step="1"></label>
+        <label>VRAM hard cap (MiB)<input id="gpu-vram-hard" type="number" min="256" max="8192" step="1"></label>
+        <label>Temp caution (°C)<input id="gpu-temp-caution" type="number" min="50" max="95" step="1"></label>
+        <label>Temp abort (°C)<input id="gpu-temp-abort" type="number" min="50" max="95" step="1"></label>
+        <label>Launch ctx size<input id="gpu-ctx" type="number" min="512" max="65536" step="1"></label>
+        <label>Launch threads<input id="gpu-threads" type="number" min="1" max="8" step="1"></label>
+        <label>GPU layers<input id="gpu-layers" type="number" min="0" max="99" step="1"></label>
+      </form>
+      <p class="note">Saved to <code id="gpu-cfg-path">~/.pi/agent/local-rtx/gpu-panel.json</code> (previous contents are backed up beside it). The Pi-side panel reads the same file; the next <code>kyrona gpu</code> launch applies these presets. Model switching lives in the Pi panel for now.</p>
+      <div class="aactions">
+        <button type="button" id="gpu-save" class="accent">Save Limits</button>
+        <button type="button" id="gpu-refresh" class="accent">Refresh Telemetry</button>
+        <button type="button" id="gpu-stop" class="danger" title="Arms first: click once to arm, again to confirm">Stop GPU Worker</button>
+        <span id="gpu-status" role="status"></span>
+      </div>
     </div>
   </section>
   <section id="watcher-panel" hidden aria-label="Watcher Gate">

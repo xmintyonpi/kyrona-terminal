@@ -206,3 +206,17 @@ button.accent, #quick button.accent { color:var(--gold); border-color:#99784d; }
 .smd .surl { color:var(--quiet); font-size:12px; overflow-wrap:anywhere; }
 @media(max-width:1100px) { .sbody { grid-template-columns:190px minmax(0,1fr); grid-template-rows:minmax(0,1.2fr) minmax(0,1fr); } .sreader { grid-column:1/-1; border-top:1px solid var(--rule); } }
 @media(max-width:860px) { .sbody { grid-template-columns:160px minmax(0,1fr); } #skills-status { display:none; } .shead-actions button { padding:6px 8px; } }
+
+/* GPU Operator panel */
+#gpu-panel { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; background:var(--ink); }
+#gpu-close { margin-left:auto; padding:6px 12px; border:1px solid #65646a; color:var(--quiet); font-size:13px; }
+#gpu-panel .abody { display:flex; flex-direction:column; gap:14px; max-width:920px; }
+#gpu-form { display:flex; flex-wrap:wrap; gap:14px; margin:0; }
+#gpu-form label { display:flex; flex-direction:column; gap:6px; color:var(--quiet); font-size:13px; }
+#gpu-form input { font:13px var(--mono); color:var(--text); background:#14151b; border:1px solid #34353d; border-radius:6px; padding:8px 10px; width:150px; }
+#gpu-form input:focus { outline:2px solid var(--gold); outline-offset:-1px; }
+#gpu-panel dd { max-width:56ch; }
+#gpu-panel button:disabled { opacity:.5; cursor:default; }
+#gpu-panel .aactions button.danger { color:#fb9386; border-color:#7a4640; }
+#gpu-panel .aactions button.danger:hover { background:#1f1211; color:#ffb6a8; }
+#gpu-status { color:var(--gold); font:12px var(--mono); user-select:text; }

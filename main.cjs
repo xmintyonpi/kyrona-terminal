@@ -7,6 +7,7 @@ const {monitor} = require('./stats.cjs');
 const {defaults, saveAgent, listAgents} = require('./agents.cjs');
 const {mcpStatus, probeRobinhood} = require('./mcp.cjs');
 const {skillPackStatus, validateProposal, validateFile, samples: watcherSamples} = require('./watcher.cjs');
+const gpu = require('./gpu.cjs');
 const skillsLib = require('./skills.cjs');
 const entry=pathToFileURL(path.join(__dirname,'index.html')).href;
 const tabs=new Map();
@@ -90,6 +91,22 @@ ipcMain.handle('watcher:open', async event => {
   } catch (e) { return {verdict: 'FAIL', evidence_coverage: 0, failures: [{code: 'FILE_UNREADABLE', claim_id: null, message: e.message}], warnings: []}; }
 });
 ipcMain.handle('watcher:samples', event => trusted(event) ? watcherSamples() : null);
+// GPU Operator panel: read-only telemetry plus Ky's own two actions, saving her
+// limits to gpu-panel.json and the identity-guarded `kyrona gpu stop`. Never
+// starts the GPU worker.
+ipcMain.handle('gpu:telemetry', async event => {
+  if (!trusted(event)) return null;
+  try { return await gpu.telemetry(); } catch (e) { return {ok:false, error:e.message}; }
+});
+ipcMain.handle('gpu:config', event => trusted(event) ? gpu.config() : null);
+ipcMain.handle('gpu:save', (event, patch) => {
+  if (!trusted(event)) return {ok:false, error:'Not allowed.'};
+  try { return gpu.saveConfig(patch); } catch (e) { return {ok:false, error:e.message}; }
+});
+ipcMain.handle('gpu:stop', async event => {
+  if (!trusted(event)) return {ok:false, error:'Not allowed.'};
+  try { return await gpu.stopWorker(); } catch (e) { return {ok:false, error:e.message}; }
+});
 // Skills Browser panel: reads the local skills index, pins, category guides and mini-skills. Local files only.
 ipcMain.handle('skills:list', event => {
   if (!trusted(event)) return null;

@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('kyrona',{
     open:()=>ipcRenderer.invoke('watcher:open'),
     samples:()=>ipcRenderer.invoke('watcher:samples')
   },
+  gpu:{
+    telemetry:()=>ipcRenderer.invoke('gpu:telemetry'),
+    config:()=>ipcRenderer.invoke('gpu:config'),
+    save:patch=>ipcRenderer.invoke('gpu:save',patch),
+    stop:()=>ipcRenderer.invoke('gpu:stop')
+  },
   skills:{
     list:()=>ipcRenderer.invoke('skills:list'),
     read:id=>ipcRenderer.invoke('skills:read',id),

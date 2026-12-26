@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
-    "package": "electron-packager . --platform=win32 --arch=x64 --out=dist --icon=assets/kyrona.ico --ignore=\"^/(test|docs|dist|scripts)(/|$)\" --no-asar"
+    "package": "electron-packager . --platform=win32 --arch=x64 --out=dist --icon=assets/kyrona.ico --ignore=\"^/(test|docs|dist|dist-[^/]*|scripts|SYSTEM-GOALS\\.md|keys-view|tools|ky-small-llm|scratch-[^/]*|[^/]*\\.bak-[^/]*)(/|$)\" --no-asar"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="styles.css">
 <script defer src="node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script defer src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+<script defer src="node_modules/@xterm/addon-image/lib/addon-image.js"></script>
 <script defer src="renderer.js"></script>
 <script defer src="panel.js"></script>
 </head>
@@ -63,6 +64,7 @@
     <button data-quick="agent" class="accent" title="Open Build Your Agent">Build Your Agent</button>
     <button data-quick="robinhood" title="Robinhood Trading MCP: status, connection check and sign-in steps">Robinhood MCP</button>
     <button data-quick="watcher" title="Watcher Gate: check that a Scout proposal is fully backed by evidence">Watcher Gate</button>
+    <button data-quick="browser" title="Terminal Browser: a real Chromium browser inside this tab (kitty graphics). Type the URL after the command, then press Enter.">Browser</button>
     <button data-quick="skills" title="Skills Browser: browse all skills by type, pin favorites, read mini-skills">Skills</button>
   </div>
   <div id="screen"><div id="empty" hidden><img src="assets/compass.svg" alt=""><button data-kind="shell">Open a new terminal</button></div></div>

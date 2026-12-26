@@ -62,6 +62,10 @@ function start(kind){
   const term=new Terminal({theme,fontFamily:'"Cascadia Mono", Consolas, monospace',fontSize,lineHeight:1.22,
     cursorStyle:'bar',cursorWidth:2,cursorBlink:!matchMedia('(prefers-reduced-motion: reduce)').matches,scrollback:8000,
     allowProposedApi:false,allowTransparency:false,windowsPty:{backend:'conpty',buildNumber:api.buildNumber}});
+  // Kitty graphics protocol support so in-tab browsers (terminal-browser) can render.
+  if(typeof ImageAddon==='function'){
+    try{term.loadAddon(new ImageAddon({kittySupport:true,kittySizeLimit:33554432,storageLimit:128}));}catch{}
+  }
   const fitAddon=new FitAddon.FitAddon();term.loadAddon(fitAddon);term.open(pane);
   const t={id,pane,root,button,term,fitAddon,state:'Starting…',kind,exited:false};tabs.set(id,t);
   button.onclick=()=>select(t);close.onclick=()=>closeTab(t);
@@ -77,7 +81,7 @@ function start(kind){
       event.preventDefault();
       (async()=>{
         if(quickKey===undefined)quickKey=await api.quickstart.key().catch(()=>null)||null;
-        if(quickKey)data=data.replace(/["']?Bearer\s+<[^>]+>["']?/g, '"Bearer '+quickKey+'"');
+        if(quickKey)data=data.replace(/["']?Bearer\s+<[^>]+>["']?/g, ()=>'"Bearer '+quickKey+'"');
         data=data
           .replace(/<YOUR_SITE_URL>/g, 'https://www.Janax402.com')
           .replace(/<YOUR_SITE_NAME>/g, 'JANA X402');
@@ -115,7 +119,7 @@ api.listen((id,m)=>{
   }
   if(m.type==='exit'){
     t.exited=true;t.state='Exited';t.term.options.disableStdin=true;
-    t.term.writeln('\r\n\x1b[90m'+(m.message||`Session ended (${m.code??'unknown'}). Ctrl+Shift+T opens a new tab.`)+'\x1b[0m');
+    t.term.writeln('\r\n\x1b[90m'+String(m.message||`Session ended (${m.code??'unknown'}). Ctrl+Shift+T opens a new tab.`).replace(/\x1b/g,'')+'\x1b[0m');
     t.button.append(' · Ended');
     if(pendingCommand && pendingCommand.id===id)pendingCommand=null;
   }

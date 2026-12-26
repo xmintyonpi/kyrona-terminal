@@ -219,6 +219,9 @@ function readMiniSkill(id, opts = {}) {
   let realDir = dir;
   try { realDir = fs.realpathSync(dir); } catch {}
   if (!inside(realDir, real)) return {ok: false, error: 'Mini-skill points outside the mini-skills folder.'};
+  let st;
+  try { st = fs.statSync(real); } catch (e) { return {ok: false, error: e.message}; }
+  if (st.size > MAX_TEXT) return {ok: false, error: 'Mini-skill is too large to show here (' + st.size + ' bytes).'};
   const text = decode(fs.readFileSync(real));
   return {ok: true, mini: known, folder: dir, path: known.path, text};
 }

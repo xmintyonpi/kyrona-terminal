@@ -11,7 +11,8 @@ const BASH={
   projects:'projects',
   ky:'cd ~/Projects/ky-small-llm && ls -la',
   agents:'ls -la ~/.kyrona/agents 2>/dev/null || echo "No saved agents yet. Click Build Your Agent to make one."',
-  clear:'clear'
+  clear:'clear',
+  browser:'npx -y @konaito/terminal-browser open'
 };
 const POWERSHELL={
   gpu:'nvidia-smi',
@@ -20,7 +21,8 @@ const POWERSHELL={
   projects:'Set-Location "$HOME\\Projects"',
   ky:'Set-Location "$HOME\\Projects\\ky-small-llm"; Get-ChildItem',
   agents:'if (Test-Path "$HOME\\.kyrona\\agents") { Get-ChildItem "$HOME\\.kyrona\\agents" } else { "No saved agents yet. Click Build Your Agent to make one." }',
-  clear:'Clear-Host'
+  clear:'Clear-Host',
+  browser:'npx -y @konaito/terminal-browser open'
 };
 // Clear any half typed line first (for example the Robinhood sign-in command, which is typed without Enter)
 // so the quick action does not get glued onto it.
@@ -31,13 +33,14 @@ function runQuick(name){
   closeSkills(false);
   closeGpu(false);
   if(active && !active.exited && active.kind==='powershell'){
-    api.input(active.id,'\x1b'+POWERSHELL[name]+'\r');active.term.focus();return;
+    api.input(active.id,'\x1b'+POWERSHELL[name]+(name==='browser'?' ':'\r'));active.term.focus();return;
   }
-  if(bashLike(active)){api.input(active.id,'\x15'+BASH[name]+'\r');active.term.focus();return;}
+  if(bashLike(active)){api.input(active.id,'\x15'+BASH[name]+(name==='browser'?' ':'\r'));active.term.focus();return;}
   // No usable shell (none open, exited, or the Pi assistant tab): open a fresh Git Bash and run it there.
   if(tabs.size>=12){$('state').textContent='12 tabs maximum';return;}
   start('shell');
-  pendingCommand={id:serial,text:BASH[name]};
+  pendingCommand={id:serial,text:BASH[name]+(name==='browser'?' ':''),enter:name!=='browser'};
+  if(name==='browser')$('state').textContent='Browser: type a URL after the command, then press Enter';
 }
 for(const b of document.querySelectorAll('[data-quick]'))b.onclick=()=>{
   const q=b.dataset.quick;

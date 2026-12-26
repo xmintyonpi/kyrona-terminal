@@ -11,8 +11,9 @@
     "package": "electron-packager . --platform=win32 --arch=x64 --out=dist --icon=assets/kyrona.ico --ignore=\"^/(test|docs|dist|scripts)(/|$)\" --no-asar"
   },
   "dependencies": {
-    "@xterm/xterm": "6.0.0",
     "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-image": "^0.9.0",
+    "@xterm/xterm": "6.0.0",
     "node-pty": "1.1.0"
   },
   "devDependencies": {

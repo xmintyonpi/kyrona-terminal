@@ -29,6 +29,12 @@ Personal Windows x64 desktop shell for Ky. Start `dist/Kyrona Terminal-win32-x64
 - Checks: valid JSON, claim ids and statuses, evidence type, source title, locator and source id, quote or output, evidence grade (A1/A2 for Scout proposals, A1/A2/B1/B2 for skill pack proposals), ISO 8601 observed_at and effective_at, stale or inverted timestamps, derived numbers with inputs, formula, unit and computed_at, and self reported gate results. PASS needs evidence coverage of 1.0 and zero failures.
 - The logic lives in watcher.cjs. It is deterministic and local: no network, no model, no GPU.
 
+## Terminal Browser (added 2026-12-26)
+
+- The **Browser** quick action launches [`@konaito/terminal-browser`](https://github.com/konaito/terminal-browser) inside the active tab: a real Chromium browser rendered through the Kitty graphics protocol, driven by CDP. The command is typed without Enter so you finish the URL yourself (`npx -y @konaito/terminal-browser open example.com`). First run downloads the package and its Chromium.
+- Tabs render Kitty graphics via `@xterm/addon-image` (`kittySupport: true`, alpha stage upstream). Mouse and keyboard go through the PTY like any other TUI app. The browser's chrome, tabs and URL bar are pixel-rendered pages, not text.
+- Nothing here changes the security model: the browser runs inside the tab you chose, with your normal permissions, and Kyrona still never forwards other tabs.
+
 ## Build on this PC
 
 Requires current Windows x64, Git for Windows in Program Files, Windows PowerShell, the existing workspaces, and Node 22.12+ with npm. The build uses Electron, xterm.js and node-pty. Run `npm ci`, `npm test`, `npm start` or `npm run package`. Package into a fresh `dist` location with the previous build closed. The test suite spawns real shells, checks local paths and expects `pi` on PATH, but never invokes the assistant or any trading tools. Avoid exposing the Electron debugging interface. No server required.

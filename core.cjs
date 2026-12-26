@@ -23,7 +23,7 @@ function shellEnv(source=process.env,home=os.homedir()) {
   const env = {};
   // Do not forward the launching agent's session or tokens into the desktop shell.
   for(const [key,value] of Object.entries(source)) {
-    if (/^(?:PI_|ELECTRON_|NPM_|VSCODE_|NODE_|KYRONA_|BASH_FUNC_|BASH_ENV$|ENV$|HISTFILE$|PROMPT_COMMAND$|SHLVL$|PS[0-4]$)|(?:TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)$/i.test(key)) continue;
+    if (/^(?:PI_|ELECTRON_|NPM_|VSCODE_|NODE_|KYRONA_|BASH_FUNC_|BASH_ENV$|ENV$|HISTFILE$|PROMPT_COMMAND$|SHLVL$|PS[0-4]$)|(?:TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|API_KEY|CREDENTIAL|ACCESS_KEY|SECRET_KEY|KEY)$/i.test(key)) continue;
     env[key] = value;
   }
   const dirs=workspaces(home);
